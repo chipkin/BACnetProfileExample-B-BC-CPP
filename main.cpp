@@ -4,45 +4,45 @@
 // =============================================================================
 // BACnet Profile Example - B-BC (BACnet Building Controller) - C++
 //
-// This is the series CAPSTONE: the B-BC (Building Controller, ANSI/ASHRAE 135,
-// Annex L.4.1) profile is the largest single controller profile in the series,
-// combining nearly every shared feature already proven by the sibling examples
-// (B-SA outputs, B-ASC device-communication-control, B-AAC alarming/scheduling/
-// time-sync/reinit, B-ACC backup and restore, B-LS external-write scheduling)
-// plus one genuinely new capability this example DEFINES for the series:
-// trending (Trend Log + Trend Log Multiple + ReadRange).
+// This example implements the BACnet "B-BC" (Building Controller, ANSI/ASHRAE
+// 135, Annex L.4.1) device profile: a controller that reads other devices,
+// acts on what it reads, and writes to them. It has commandable outputs,
+// DeviceCommunicationControl, intrinsic alarming with a writable recipient
+// list, time synchronisation, ReinitializeDevice, backup and restore, a
+// Schedule that also writes to another device, and trending (Trend Log, Trend
+// Log Multiple and ReadRange).
 //
 // A B-BC must support:
 //
-//     DS-RP-A,B, DS-RPM-A,B  - ReadProperty (+ initiate) + ReadPropertyMultiple
-//                              (+ initiate) - the A sides poll a peer device's
-//                              humidity sensor into Analog Value 1 (section 2e),
-//     DS-WP-A,B, DS-WPM-B    - WriteProperty (+ initiate) + WritePropertyMultiple,
-//     AE-N-I-B               - generate intrinsic alarm/event notifications,
-//     AE-ACK-B               - accept AcknowledgeAlarm,
-//     AE-INFO-B               - answer GetEventInformation,
-//     AE-CRL-B                - configurable, writable event-recipient list,
-//     SCHED-E-B                - a Schedule that drives a write, including to a
-//                                remote device's object (external scheduling),
-//     T-VMT-I-B, T-ATR-B      - Trend Log + Trend Log Multiple, polled logging,
-//                                and ReadRange to retrieve the logged records,
-//     DM-DDB-A,B, DM-DOB-B    - Who-Is/I-Am (answer + initiate), Who-Has/I-Have,
-//     DM-DCC-B                 - DeviceCommunicationControl,
-//     DM-TS-B / DM-UTC-B       - TimeSynchronization / UTCTimeSynchronization,
-//     DM-RD-B                  - ReinitializeDevice,
-//     DM-BR-B                  - Backup and Restore (AtomicReadFile/WriteFile
-//                                against a File object, driven by ReinitializeDevice).
+//     DS-RP-A,B, DS-RPM-A,B - ReadProperty (+ initiate) + ReadPropertyMultiple
+//                             (+ initiate) - the A sides poll a peer device's
+//                             humidity sensor into Analog Value 1 (section 9),
+//     DS-WP-A,B, DS-WPM-B   - WriteProperty (+ initiate) + WritePropertyMultiple,
+//     AE-N-I-B              - generate intrinsic alarm/event notifications,
+//     AE-ACK-B              - accept AcknowledgeAlarm,
+//     AE-INFO-B             - answer GetEventInformation,
+//     AE-CRL-B              - configurable, writable event-recipient list,
+//     SCHED-E-B             - a Schedule that drives a write, including to a
+//                             remote device's object (external scheduling),
+//     T-VMT-I-B, T-ATR-B    - Trend Log + Trend Log Multiple, polled logging,
+//                             and ReadRange to retrieve the logged records,
+//     DM-DDB-A,B, DM-DOB-B  - Who-Is/I-Am (answer + initiate), Who-Has/I-Have,
+//     DM-DCC-B              - DeviceCommunicationControl,
+//     DM-TS-B / DM-UTC-B    - TimeSynchronization / UTCTimeSynchronization,
+//     DM-RD-B               - ReinitializeDevice,
+//     DM-BR-B               - Backup and Restore (AtomicReadFile/WriteFile
+//                             against a File object, driven by ReinitializeDevice).
 //
 // Deliberately OMITTED: AE-ESUM-B (GetAlarmSummary) is not required at or above
 // Protocol_Revision 13, so it is not implemented here.
 //
 // Known stack gaps this example works around are listed in TODO.md.
 //
-// The device keeps the full B-AAC object set (three read-only inputs, three
-// commandable outputs, the alarm-capable Analog Value + Notification Class,
-// Schedule + Calendar, Network Port) and ADDS a File object (backup/restore),
-// a Trend Log and a Trend Log Multiple. Each object has a colour name (the
-// convention shared across this example series):
+// The device has three read-only inputs, three commandable outputs, the
+// alarm-capable Analog Value and its Notification Class, a Schedule and a
+// Calendar, a Network Port, a File object (backup/restore), a Trend Log and a
+// Trend Log Multiple. Each object has a colour name (the convention shared
+// across this example series):
 //
 //     Device 389005            "Chipkin Example B-BC"     (instance configurable with --deviceID,
 //                                                          Object_Name with --deviceName)
@@ -60,7 +60,7 @@
 //       or Network Port 3      "Amber"       (MS/TP, --datalink mstp)
 //       or Network Port 4      "Teal"        (BACnet/SC, --datalink sc; plus the
 //                                              certificate Files 2-5)
-//          ONE data link runs at a time - see section 1b.
+//          ONE data link runs at a time - see section 2.
 //     Schedule 1               "Saffron"     (drives Chartreuse on a weekly + exception basis,
 //                                              and a remote peer object - SCHED-E-B)
 //     Calendar 1               "Cream"       (stack-held Date_List: every December 25;
@@ -79,7 +79,7 @@
 // UnconfirmedEventNotification to the recipients of Notification Class 1 ("Crimson")
 // (unconfirmed + broadcast by default - see the recipient note in main).
 // Diamond's value is READ from another device (peer 389002's Analog Input 1, see
-// section 2e), so the alarm fires when the PEER's reading leaves the limits; if
+// section 9), so the alarm fires when the PEER's reading leaves the limits; if
 // the peer goes silent, Diamond's Reliability says so (communication-failure).
 //
 // To be a conformant BACnet device (Protocol_Revision 30) each object must
@@ -90,8 +90,8 @@
 // example ARMS an intrinsic OutOfRange algorithm on the Analog Value "Diamond"
 // below, and for that object the stack genuinely COMPUTES Event_State from the
 // algorithm (normal / high-limit / low-limit). The handful that the application
-// must supply are served by the
-// Get*Property callbacks below, and a few are turned on with SetPropertyEnabled.
+// must supply are served by the Get*Property callbacks below, and a few are
+// turned on with SetPropertyEnabled.
 //
 // Interactive keys (handled by the shared helper): h = help, q = quit,
 // up/down = nudge Analog Input 1 by +/-1.1, s = advance Schedule 1 ("Saffron")
@@ -104,13 +104,13 @@
 // Most of the plumbing (keyboard, frame logging, time) lives in
 // common/CASExampleHelper so this file can stay focused on the BACnet logic. The
 // data link is the exception: this example owns its UDP socket, so it can read
-// the answers to its own ReadProperty requests (section 2e), and it drives the
+// the answers to its own ReadProperty requests (section 9), and it drives the
 // MS/TP and BACnet/SC data links itself (mstp/, sc/).
 // =============================================================================
 
 #include "CASExampleHelper.h"
 #include "CASBACnetStackExampleConstants.h"
-#include "SimpleUDP.h"   // --datalink ipv4: this example owns its BACnet/IP socket - see section 2e
+#include "SimpleUDP.h"   // --datalink ipv4: this example owns its BACnet/IP socket - see section 9
 #include "SimpleUDP6.h"  // --datalink ipv6: ... and its BACnet/IPv6 socket
 #include "command_line.h"            // --datalink and every other option (command_line.cpp)
 #include "ipv6/LocalIPv6Address.h"   // the host's IPv6 address, for the IPv6 Network Port
@@ -122,11 +122,11 @@
                                     // LoadBACnetFunctions() before any BACnetStack_* call -
                                     // see the top of main() below.
 
-#include <chrono>  // std::chrono::steady_clock - the peer's poll and comms-loss timers (section 2e)
+#include <chrono>  // std::chrono::steady_clock - the peer's poll and comms-loss timers (section 9)
 #include <stdio.h>
 #include <string.h>
 #include <string>
-#include <time.h> // time(), localtime_[sr]() - the SCHED-I-B demo-advance key (see KeyCommand::DemoAdvance)
+#include <time.h> // time(), localtime_[sr]() - the device clock, and the schedule demo key (HandleKey)
 
 #if defined(_WIN32)
 #include <windows.h> // Sleep()
@@ -138,7 +138,7 @@
 using namespace CASBACnetStackExampleConstants;
 
 // -----------------------------------------------------------------------------
-// 1. Example + device configuration
+// 1. Configuration: the device's identity, its objects and their values
 // -----------------------------------------------------------------------------
 static const char* APP_NAME = "BACnet B-BC (Building Controller) Example - C++";
 static const char* APP_VERSION = "1.3.1";
@@ -157,6 +157,8 @@ static uint32_t g_deviceInstance = 389005;
 //
 // This block is the ship checklist. Every constant below has a note saying what
 // to change it to; nothing here is safe to leave at its example value.
+// The full checklist for a new device:
+//   https://bacnetstack.com/documentation/getting-started/new-device-checklist/
 // -----------------------------------------------------------------------------
 
 // Your BACnet Vendor Identifier. 389 = Chipkin Automation Systems; change this
@@ -182,16 +184,11 @@ static const char* g_deviceName = DEVICE_NAME; // --deviceName, or the default
 
 // The Device object's Description. Change it to what YOUR device actually is;
 // this string describes this tutorial.
-// Kept well under 256 chars (STACK_OPTION_MAX_CHARACTER_STRING_SIZE on a full
-// build) - see the ReturnCharacterString() comment below for why "truncate to
-// fit" is NOT a safe fallback for this string: reading a Description longer
-// than the stack's limit aborts the whole read rather than returning a
-// shortened string (chipkin/BACnetProfileExample-B-BC-CPP#7). If you lengthen
-// this, check the new length against that limit for real, on the target you
-// actually build for.
+// Keep it under the stack's character-string limit (256 characters on a full
+// build, 64 with STACK_OPTION_TARGET_EMBEDDED): see ReturnCharacterString().
 static const char* DEVICE_DESCRIPTION =
     "Chipkin CAS BACnet Stack example - B-BC (Building Controller) profile, "
-    "the series capstone. Demonstrates DS-RP/RPM/WP/WPM-A/B, intrinsic "
+    "Demonstrates DS-RP/RPM/WP/WPM-A/B, intrinsic "
     "alarming, SCHED-E-B, trending, DM-DCC-B, DM-TS-B/UTC-B, DM-RD-B, and "
     "DM-BR-B.";
 
@@ -216,15 +213,10 @@ static const char* MODEL_NAME = "CAS BACnet Stack Example - B-BC";
 // any peer on the hub can replace this device's certificates.
 static const char* DCC_PASSWORD = "";  // "" = no password required
 
-// Firmware_Revision (Device object property 44) reflects the underlying CAS
-// BACnet Stack's real version, not this example's own. It is populated once
-// in main(), right after LoadBACnetFunctions() succeeds (the version getters
-// it calls are themselves loaded by that call), from
-// BACnetStack_GetAPIMajorVersion()/GetAPIMinorVersion()/GetAPIPatchVersion()/
-// GetAPIBuildVersion() - the same 4 calls common/CASExampleHelper.cpp's
-// PrintVersion() uses for the startup banner. Application_Software_Version
-// (property 12) is this example's own version and just returns APP_VERSION
-// directly - see its use in the property-read switch below.
+// Firmware_Revision (Device object property 44) is the CAS BACnet Stack's
+// version, not this example's own; main() fills it in once the stack is loaded.
+// Application_Software_Version (property 12) is this example's own version,
+// APP_VERSION.
 static std::string g_firmwareRevision;
 
 // The sensor objects (all instance 1) and their colour names.
@@ -236,7 +228,6 @@ static const uint32_t MULTI_STATE_INPUT_NUMBER_OF_STATES = 3;
 // The Network Port object - every BACnet device must have one. It represents
 // the BACnet/IP port this device communicates on.
 static const uint32_t NETWORK_PORT_INSTANCE = 1;       // "Vermilion"
-static const uint32_t MAX_APDU_LENGTH = 1476;          // BACnet/IP APDU length
 
 // BACnet/IP addressing the Network Port reports. The IP address and subnet mask
 // are filled in at start-up from the host's primary interface; the gateway is
@@ -261,8 +252,8 @@ static float g_linkSpeedBitsPerSecond = 0.0f;
 // hardware instead.
 static float g_analogInput1Value = 21.5f;
 
-// The commandable OUTPUT objects (all instance 1) and their colour names. These
-// are what make this a B-SA actuator: clients drive them with WriteProperty.
+// The commandable OUTPUT objects (all instance 1) and their colour names.
+// Clients drive them with WriteProperty.
 static const uint32_t ANALOG_OUTPUT_INSTANCE = 1;        // "Chartreuse"
 static const uint32_t BINARY_OUTPUT_INSTANCE = 1;        // "Fuchsia"
 static const uint32_t MULTI_STATE_OUTPUT_INSTANCE = 1;   // "Indigo"
@@ -287,7 +278,7 @@ static Commandable g_analogOutput = { { false }, { 0 }, 20.0 }; // setpoint, def
 static Commandable g_binaryOutput = { { false }, { 0 }, 0.0 };  // default inactive (0)
 static Commandable g_multiStateOutput = { { false }, { 0 }, 1.0 }; // default state 1
 
-// --- The alarm-capable Analog Value + its Notification Class (the B-AAC additions)
+// --- The alarm-capable Analog Value and its Notification Class (AE-N-I-B) ------
 // Analog Value 1 "Diamond" carries an intrinsic OutOfRange event algorithm. When
 // its Present_Value leaves [LOW_LIMIT, HIGH_LIMIT] for longer than the time delay,
 // the stack fires an EventNotification to Notification Class 1 "Crimson"'s recipients.
@@ -315,13 +306,13 @@ static const uint8_t NC_PRIORITY_TO_NORMAL = 200;
 // form, defaulting to the LOCAL SUBNET BROADCAST with UNCONFIRMED notifications, so any BACnet client on
 // the subnet sees Diamond's alarms without us knowing its address ahead of time. For a single known
 // client, set RECIPIENT_USE_BROADCAST = false and fill in RECIPIENT_IP[]. A client that WriteProperty's
-// Recipient_List with a device-instance recipient instead works too: the stack's Acquire()/Resolve() DAB
-// path (cas-bacnet-stack issue #1328) chases it with Who-Is and starts delivering once it resolves.
+// Recipient_List with a device-instance recipient instead works too: the stack finds that device's
+// address with Who-Is and starts delivering once it answers.
 static const uint32_t RECIPIENT_PROCESS_IDENTIFIER = 1;
 static const bool RECIPIENT_USE_BROADCAST = true;
 static uint8_t RECIPIENT_IP[4] = { 0, 0, 0, 0 };  // used when not broadcasting
 
-// --- SCHED-I-B: Schedule 1 "Saffron" drives Analog Output 1 (Chartreuse) -------
+// --- SCHED-E-B: Schedule 1 "Saffron" drives Analog Output 1 (Chartreuse) -------
 // A weekly transition sets Chartreuse to SCHEDULE_DEMO_VALUE; outside any scheduled
 // window Schedule_Default applies instead. Saffron's one exception references
 // Calendar 1 "Cream": on any date in Cream's Date_List, the exception value wins.
@@ -333,8 +324,7 @@ static const float SCHEDULE_DEMO_VALUE = 75.0f;            // the value a schedu
 static const float SCHEDULE_EXCEPTION_VALUE = 5.0f;        // the value the one-off exception applies
 
 // BACnet object type / property identifier numbers not already in
-// CASBACnetStackExampleConstants.h (verified against BACnetObjectType.h /
-// BACnetPropertyIdentifier.h at the pin).
+// CASBACnetStackExampleConstants.h (ANSI/ASHRAE 135 clause 21).
 static const uint16_t OBJECT_TYPE_SCHEDULE = 17;
 static const uint16_t OBJECT_TYPE_CALENDAR = 6;
 static const uint32_t PROPERTY_IDENTIFIER_RELIABILITY = 103;
@@ -342,7 +332,7 @@ static const uint32_t PROPERTY_IDENTIFIER_RECIPIENT_LIST = 102;
 static const uint32_t PROPERTY_IDENTIFIER_DATE_LIST = 23;
 static const uint32_t RELIABILITY_NO_FAULT_DETECTED = 0;
 
-// --- DM-BR-B: File 1 "Ivory" (backup/restore payload carrier) - the B-ACC addition ---
+// --- DM-BR-B: File 1 "Ivory" (backup/restore payload carrier) -----------------
 // A small in-memory STREAM-access file. BACnetStack_SetBackupAndRestoreEnabled plus
 // all four Prepare/Complete Backup/Restore callbacks are registered; ReinitializeDevice
 // accepts the five backup/restore states (startBackup/endBackup/startRestore/
@@ -357,8 +347,9 @@ static const uint32_t PROPERTY_IDENTIFIER_ARCHIVE = 13;
 static const uint32_t PROPERTY_IDENTIFIER_READ_ONLY = 99;
 static const uint32_t PROPERTY_IDENTIFIER_MODIFICATION_DATE = 71;
 static uint8_t g_fileData[FILE_MAX_SIZE];
-static uint32_t g_fileDataLength = 0;
+static uint32_t g_fileDataLength = 0;          // File_Size (writable: section 4)
 static bool g_fileArchive = false;
+static time_t g_fileModificationTime = 0;      // Modification_Date, on the device clock (section 3)
 static const uint32_t REINITIALIZE_STATE_STARTBACKUP = 2;
 static const uint32_t REINITIALIZE_STATE_ENDBACKUP = 3;
 static const uint32_t REINITIALIZE_STATE_STARTRESTORE = 4;
@@ -369,17 +360,16 @@ static const uint32_t SERVICE_ATOMIC_READ_FILE = 6;
 static const uint32_t SERVICE_ATOMIC_WRITE_FILE = 7;
 
 // --- SCHED-E-B: the remote fan-out target for Schedule 1 "Saffron" ------------
-// A peer device this example writes to over the wire - the F-EXTWRITE / SCHED-E-B
-// demo. Default is BACnetProfileExample-B-SA-CPP's default device instance and
-// its commandable Analog Output 1 ("Chartreuse"); override with a locally-built
-// B-SA-CPP instance (or any other device with a writable Analog Output 1) running
-// at this instance for the write to actually reach a live device. Without a
+// A peer device this example writes to over the wire (SCHED-E-B). Default is
+// device 389002 and its commandable Analog Output 1 (the B-SA example's defaults:
+// run it, or any other device with a writable Analog Output 1, at this instance
+// for the write to actually reach a live device). Without a
 // running peer at this instance the write is still SENT (Device Address Binding
 // resolves it once the peer answers Who-Is/I-Am) but nothing answers. The same
 // peer is also READ (its Analog Input 1, below): any device at this instance with
 // an Analog Input 1 and a commandable Analog Output 1 plays the whole scenario;
 // the Wire Tests use a Python one (tests/bc_setup.py).
-static const uint32_t REMOTE_DEVICE_INSTANCE = 389002;        // B-SA-CPP's default instance
+static const uint32_t REMOTE_DEVICE_INSTANCE = 389002;        // the peer device
 static const uint32_t REMOTE_ANALOG_OUTPUT_INSTANCE = 1;      // its "Chartreuse"
 
 // --- DS-RP-A / DS-RPM-A: reading the peer's sensor ("retrieve the values of BACnet
@@ -391,7 +381,7 @@ static const uint32_t REMOTE_ANALOG_OUTPUT_INSTANCE = 1;      // its "Chartreuse
 //   - ReadProperty         - Analog Input 1 Present_Value (the reading);
 //   - ReadPropertyMultiple - Analog Input 1 Present_Value AND Status_Flags (the
 //                            reading plus the peer's own opinion of its sensor).
-// Section 2e has the code. Diamond's Reliability tells a client whether the value
+// Section 9 has the code. Diamond's Reliability tells a client whether the value
 // is current:
 //   no-fault-detected     - the last read was answered with a good value;
 //   unreliable-other      - the peer answers, but flags its own sensor FAULT, so
@@ -409,18 +399,14 @@ static const uint32_t RELIABILITY_COMMUNICATION_FAILURE = 12;
 // peer first answers.
 static uint32_t g_diamondReliability = RELIABILITY_COMMUNICATION_FAILURE;
 
-// --- F-TREND (T-VMT-I-B / T-ATR-B) - the series-new headline feature this example DEFINES ---
+// --- Trending (T-VMT-I-B / T-ATR-B): Trend Log 1 and Trend Log Multiple 1 ------
 // Trend Log 1 "Lilac" polls Analog Input 1 (Bronze)'s Present_Value; Trend Log
 // Multiple 1 "Magenta" polls several points at once. Both use POLLED logging
 // (SetTrendLogTypeToPolled); ReadRange (service 35) retrieves the accumulated
 // Log_Buffer records - a plain ReadProperty of Log_Buffer is REJECTED by the
 // stack itself (Error(OBJECT, READ_ACCESS_DENIED); see AddTrendLogObject's doc
-// comment). BACnetStack_InsertTrendLogRecord (used for the backup/restore half
-// of a Trend Log, e.g. restoring one from a File 1 (Ivory) backup) is genuinely
-// customer-facing at this pin - CASBACnetStackDLL.h, not the test-tool header -
-// confirmed by reading both headers directly (issue #1016 moved it there; its
-// Event Log counterpart, InsertEventLogRecord, stayed test-tool-only, the same
-// trap B-ALSC hit with a similarly-named function).
+// comment). To put records back into a Trend Log (restoring one from a backup,
+// say), use BACnetStack_InsertTrendLogRecord.
 static const uint16_t OBJECT_TYPE_TREND_LOG = 20;
 static const uint16_t OBJECT_TYPE_TREND_LOG_MULTIPLE = 27;
 static const uint32_t TREND_LOG_INSTANCE = 1;              // "Lilac"
@@ -484,7 +470,8 @@ static bool ReadPrioritySlot(const Commandable* c, uint32_t propertyIdentifier,
 }
 
 // -----------------------------------------------------------------------------
-// 1b. The data link - chosen at run time with --datalink
+// 2. The data link: chosen at run time with --datalink
+//    https://bacnetstack.com/documentation/data-links/overview/
 //
 // ONE executable, four BACnet data links, ONE of them at a time:
 //
@@ -503,8 +490,8 @@ static bool ReadPrioritySlot(const Commandable* c, uint32_t propertyIdentifier,
 // host's IPv6 address, the MS/TP station address the installer chose - it asks
 // for through the same Get callbacks as every other property. The helpers below
 // answer those for the IPv6, MS/TP and SC ports; the BACnet/IP port's answers
-// stay inline in the callbacks, as they were. Each Get callback calls the
-// matching helper first.
+// are inline in the callbacks. Each Get callback calls the matching helper
+// first.
 // -----------------------------------------------------------------------------
 static CommandLineOptions g_options; // --datalink and every data-link setting (command_line.h)
 
@@ -514,7 +501,7 @@ static const uint32_t SC_NETWORK_PORT_INSTANCE = 4;    // "Teal"
 
 // BACnetNetworkType (cl. 12.56.9) values, and Network Port / Device property
 // identifiers, that are not in common/CASBACnetStackExampleConstants.h
-// (checked against the stack's BACnetPropertyIdentifier.h at the pin).
+// (ANSI/ASHRAE 135 clause 21).
 static const uint8_t NETWORK_PORT_NETWORK_TYPE_MSTP = 2;
 static const uint8_t NETWORK_PORT_NETWORK_TYPE_IPV6 = 9;
 static const uint32_t PROPERTY_IDENTIFIER_IPV6_ADDRESS = 436;
@@ -690,7 +677,7 @@ static bool GetDataLinkPortOctetString(const uint16_t objectType, const uint32_t
             *valueElementCount = 16;
             return true;
         }
-        // IPv6_DNS_Server[1], the only element (its length is in section 1b's
+        // IPv6_DNS_Server[1], the only element (its length is in section 2's
         // UNSIGNED helper above).
         if (propertyIdentifier == PROPERTY_IDENTIFIER_IPV6_DNS_SERVER && g_ipv6Address.hasDnsServer &&
             (!useArrayIndex || propertyArrayIndex == 1)) {
@@ -722,69 +709,27 @@ static bool IsScCertificateFile(const uint16_t objectType, const uint32_t object
 }
 
 // -----------------------------------------------------------------------------
-// 2. Property "get" callbacks
+// 3. Property Get callbacks: answer a client's ReadProperty
+//    https://bacnetstack.com/documentation/using-the-stack/serving-property-values/
 //
-// The stack calls these when a client reads a property. For each data type the
-// stack uses a separate callback. We return true (and fill *value) when we
-// recognise the (object, property) pair, and false otherwise.
+// The stack calls these when a client reads a property, one callback per data
+// type. Return true (and fill *value) for an (object, property) pair you serve,
+// and false for anything else.
 //
-// THE errorCode OUT-PARAMETER. Every Get callback ends with uint32_t* errorCode.
-// The stack PRESETS it to success (84) before the call, and reads it only if you
-// return false. That gives a declining callback two distinct meanings:
+// A false return is not always an error on the wire. The stack answers an error
+// only for the few properties it will not invent (Present_Value,
+// Number_Of_States, Relinquish_Default, Local_Date, Local_Time). For any other
+// property it substitutes a default: Object_Name "Object <type>,<instance>",
+// Units no-units, otherwise a zero value. Required Device properties such as
+// Max_APDU_Length_Accepted are answered that way, so do not end a callback with
+// an error. The last argument, errorCode, is read only when you return false:
+// set it only where this device knows the read is wrong (here, only State_Text
+// with an index past the end).
 //
-//   1. return false and LEAVE errorCode ALONE  -> "I have no opinion on this
-//      property." The stack falls back to its own handling (see below).
-//   2. return false and SET *errorCode         -> "This read fails, with THIS
-//      BACnet error." The client gets exactly that Error-PDU.
-//
-// Option 2 is new (CAS BACnet Stack issue #974); before it, a Get callback had
-// no way to name an error at all. Do not reach for it reflexively - option 1 is
-// still the right answer most of the time, for the reason in the next paragraph.
-//
-// WHAT false-WITHOUT-AN-ERROR-CODE ACTUALLY DOES - the most important paragraph
-// in this file, and the opposite of what most people assume. It does NOT
-// reliably produce a BACnet error. The stack errors only for the handful of
-// properties it refuses to invent: Present_Value, Number_Of_States,
-// Relinquish_Default, Local_Date, Local_Time, and a Network Port's APDU_Length
-// (declining one of those now reads back as Error: read-access-denied, where
-// older stack versions said value-not-initialized).
-// For EVERYTHING ELSE, a false return means the stack SILENTLY SUBSTITUTES a
-// default:
-//     Object_Name -> the literal string "undefined"
-//     Units       -> no-units (95)
-//     otherwise   -> a datatype zero-value
-//
-// AND THAT FALLBACK IS LOAD-BEARING, WHICH IS WHY IT IS NOT "FIXED" HERE. It is
-// tempting to end every callback with *errorCode = unknown-property so nothing is
-// ever silently invented. That breaks the device. The stack relies on the
-// decline-and-fabricate path to answer required properties the application is
-// not expected to serve - the Device's Max_APDU_Length_Accepted, APDU_Timeout
-// and Number_Of_APDU_Retries among them. Name an error on the catch-all return
-// and those required properties start failing instead of answering.
-// So: set *errorCode ONLY where THIS device knows the read is wrong. There is
-// exactly one such case below (State_Text with an out-of-range array index); the
-// catch-all `return false` at the end of each callback deliberately leaves
-// errorCode alone.
-//
-// ADDING AN OBJECT? READ THIS FIRST.
-// The consequence is the opposite of reassuring. These callbacks are not
-// uniformly strict:
-//   - GetPropertyReal / GetPropertyEnumerated / GetPropertyUnsignedInteger match
-//     on object type AND INSTANCE (directly, or via GetCommandable(), which
-//     looks up the exact type+instance pair). A new instance falls through every
-//     one of those checks.
-//   - GetPropertyBool serves Out_Of_Service on object TYPE ONLY, so a new
-//     instance of an existing type gets Out_Of_Service for free.
-// So a half-added object does NOT fail loudly. Its Present_Value errors (that
-// one is in the list above) - but its Object_Name reads back as "undefined" and
-// its Units as no-units, with no error at all. Add two objects that way and BOTH
-// report Object_Name "undefined": duplicate object names within one device, which
-// is a spec violation and a hard BTL failure, and which every scan tool will show
-// you as a healthy object. The device looks fine and is non-conformant.
-//
-// So: when you add an instance, walk EVERY callback below, then read back every
-// required property of the new object and DIFF IT against the existing one. Do
-// not trust "it scanned OK" - that is exactly the failure mode.
+// Adding an object? Most callbacks match on type AND instance (directly, or via
+// GetCommandable()), so a new instance falls through them silently. "Adding an
+// object" in TUTORIAL.md lists every edit, and why the result must be read back
+// and compared.
 // -----------------------------------------------------------------------------
 
 // REAL (floating point) - the Analog Input's Present_Value.
@@ -792,11 +737,11 @@ bool GetPropertyReal(const uint32_t deviceInstance, const uint16_t objectType,
                      const uint32_t objectInstance, const uint32_t propertyIdentifier,
                      float* value, const bool useArrayIndex,
                      const uint32_t propertyArrayIndex, uint32_t* errorCode) {
-    (void)errorCode; // see "THE errorCode OUT-PARAMETER" below: every catch-all here declines without naming an error
+    (void)errorCode; // declines without naming an error (see the section 3 header)
     if (deviceInstance != g_deviceInstance) {
         return false;
     }
-    // The IPv6 / MS/TP Network Port's Link_Speed (section 1b).
+    // The IPv6 / MS/TP Network Port's Link_Speed (section 2).
     if (GetDataLinkPortReal(objectType, objectInstance, propertyIdentifier, value)) {
         return true;
     }
@@ -877,7 +822,7 @@ bool GetPropertyEnumerated(const uint32_t deviceInstance, const uint16_t objectT
         return true;
     }
     // Reliability on Analog Value 1 (Diamond): whether the humidity it holds is a
-    // trustworthy reading of the peer's sensor right now (section 2e).
+    // trustworthy reading of the peer's sensor right now (section 9).
     if (propertyIdentifier == PROPERTY_IDENTIFIER_RELIABILITY &&
         objectType == OBJECT_TYPE_ANALOG_VALUE && objectInstance == ANALOG_VALUE_INSTANCE) {
         *value = g_diamondReliability;
@@ -927,9 +872,8 @@ bool GetPropertyEnumerated(const uint32_t deviceInstance, const uint16_t objectT
     }
     // Units is REQUIRED on an Analog Input AND on an Analog Output. Serve BOTH.
     // If you only serve the input's, the output does not error - it silently
-    // reports no-units(95), because Units is not in the stack's
-    // valueShouldBeInitialized list and so falls through to a substituted default
-    // (see the note at the top of this section). A setpoint that reads back "no
+    // reports no-units(95), the default the stack substitutes (see the note at
+    // the top of this section). A setpoint that reads back "no
     // units" next to a degC sensor is the kind of thing nobody notices until
     // commissioning.
     if (propertyIdentifier == PROPERTY_IDENTIFIER_UNITS &&
@@ -957,7 +901,7 @@ bool GetPropertyUnsignedInteger(const uint32_t deviceInstance, const uint16_t ob
     if (deviceInstance != g_deviceInstance) {
         return false;
     }
-    // The IPv6 / MS/TP Network Port's numbers, and the MS/TP Max_APDU (section 1b).
+    // The IPv6 / MS/TP Network Port's numbers, and the MS/TP Max_APDU (section 2).
     if (GetDataLinkPortUnsigned(objectType, objectInstance, propertyIdentifier, useArrayIndex, propertyArrayIndex,
                                 value)) {
         return true;
@@ -993,10 +937,6 @@ bool GetPropertyUnsignedInteger(const uint32_t deviceInstance, const uint16_t ob
         return true;
     }
     if (objectType == OBJECT_TYPE_NETWORK_PORT && objectInstance == NETWORK_PORT_INSTANCE) {
-        if (propertyIdentifier == PROPERTY_IDENTIFIER_APDU_LENGTH) {
-            *value = MAX_APDU_LENGTH;
-            return true;
-        }
         if (propertyIdentifier == PROPERTY_IDENTIFIER_REFERENCE_PORT) {
             *value = NETWORK_PORT_REFERENCE_PORT_NONE;
             return true;
@@ -1117,7 +1057,7 @@ bool GetPropertyOctetString(const uint32_t deviceInstance, const uint16_t object
                             const uint32_t maxElementCount, const bool useArrayIndex,
                             const uint32_t propertyArrayIndex, uint32_t* errorCode) {
     (void)errorCode;
-    // The IPv6 port's addresses and the MS/TP port's MAC_Address (section 1b).
+    // The IPv6 port's addresses and the MS/TP port's MAC_Address (section 2).
     if (deviceInstance == g_deviceInstance &&
         GetDataLinkPortOctetString(objectType, objectInstance, propertyIdentifier, useArrayIndex, propertyArrayIndex,
                                    value, valueElementCount, maxElementCount)) {
@@ -1149,24 +1089,18 @@ static bool ReturnCharacterString(const char* text, char* value,
                                   const uint32_t maxElementCount,
                                   uint8_t* encodingType) {
     uint32_t length = (uint32_t)strlen(text);
-    if (length > maxElementCount) {
-        // A previous version of this comment claimed a served string always
-        // fits under maxElementCount (MAX_CHARACTER_STRING_SIZE - 256 on a
-        // full build, 64 on STACK_OPTION_TARGET_EMBEDDED) "with room to
-        // spare." That was false: DEVICE_DESCRIPTION shipped at 286 chars,
-        // over the 256-char full-build limit, and the read didn't even get
-        // truncated - it Aborted outright before reaching this clamp
-        // (chipkin/BACnetProfileExample-B-BC-CPP#7). Whatever the actual
-        // on-the-wire behavior turns out to be for an over-length string, a
-        // silent truncation here is the wrong fallback for a tutorial
-        // example either way - it teaches "this is fine" when it isn't. Warn
-        // loudly instead, and keep every served string under the limit for
-        // real rather than relying on this clamp to save you.
+    // The stack holds at most maxElementCount - 1 octets: a string that fills the
+    // whole buffer is refused, so cut it one octet shorter.
+    if (maxElementCount > 0 && length >= maxElementCount) {
+        // maxElementCount is the stack's character-string limit: 256 on a
+        // full build, 64 with STACK_OPTION_TARGET_EMBEDDED. A string longer
+        // than that can make the whole read fail before this point, so do not
+        // rely on this clamp: keep every served string under the limit, and
+        // warn loudly here if one is not.
         printf("Warning: property value %u chars, longer than the stack's "
-               "%u-char buffer - truncating (and the actual read may fail "
-               "before this point; see issue #7).\n",
+               "%u-char buffer - truncating (and the read may fail).\n",
                (unsigned)length, (unsigned)maxElementCount);
-        length = maxElementCount;
+        length = maxElementCount - 1;
     }
     memcpy(value, text, length);
     *valueElementCount = length;
@@ -1297,14 +1231,11 @@ bool GetPropertyCharString(const uint32_t deviceInstance, const uint16_t objectT
     return false;
 }
 
-// The Device's Local_Time / Local_Date (DM-TS-B, DM-UTC-B): the stack refuses
-// to invent a default for either of these if the app declines (see "WHAT
-// false-WITHOUT-AN-ERROR-CODE ACTUALLY DOES" above) - a device that never
-// serves them reads back Error: read-access-denied, which is exactly how a
-// client normally confirms a TimeSynchronization/UTCTimeSynchronization
-// actually took (chipkin/BACnetProfileExample-B-BC-CPP#7). This example
-// claims both BIBBs, so it has to actually answer these, not just leave the
-// stack's "declined" fallback in place.
+// The Device's Local_Time / Local_Date (DM-TS-B, DM-UTC-B): the stack does not
+// invent either of these if the app declines (see the top of this section) - a
+// device that never serves them reads back Error: read-access-denied, and a
+// client reads them to confirm a TimeSynchronization took. This example claims
+// both BIBBs, so it answers them.
 //
 // They are this device's local clock: the host's wall clock plus
 // g_clockOffsetSeconds, the correction the last TimeSynchronization or
@@ -1316,17 +1247,33 @@ bool GetPropertyCharString(const uint32_t deviceInstance, const uint16_t objectT
 // keeping an offset.
 static time_t g_clockOffsetSeconds = 0;
 
-static bool GetCurrentLocalTm(struct tm* out) {
-    const time_t deviceNow = time(NULL) + g_clockOffsetSeconds;
+// The device clock now: the host clock plus the last time sync's correction.
+static time_t DeviceNow() {
+    return time(NULL) + g_clockOffsetSeconds;
+}
+
+// A device-clock time as a local date and time.
+static bool DeviceLocalTm(const time_t deviceTime, struct tm* out) {
 #if defined(_WIN32)
-    return localtime_s(out, &deviceNow) == 0;
+    return localtime_s(out, &deviceTime) == 0;
 #else
-    return localtime_r(&deviceNow, out) != NULL;
+    return localtime_r(&deviceTime, out) != NULL;
 #endif
 }
 
-// Ivory (File 1) - Modification_Date's Time half. Fixed at a nominal start-up
-// value; a real device would stamp this on every WriteFile.
+static bool GetCurrentLocalTm(struct tm* out) {
+    return DeviceLocalTm(DeviceNow(), out);
+}
+
+// File 1 (Ivory) has changed: its data was written, or its File_Size was. Its
+// Modification_Date is the last time that happened (135-2024 cl. 12.13.7), on
+// the same clock as the Device's Local_Date and Local_Time. It is also set when
+// the object is created (AddBackupFile).
+static void FileModified() {
+    g_fileModificationTime = DeviceNow();
+}
+
+// Ivory (File 1) - Modification_Date's Time half: when the file last changed.
 bool GetPropertyTime(const uint32_t deviceInstance, const uint16_t objectType,
                      const uint32_t objectInstance, const uint32_t propertyIdentifier,
                      uint8_t* hour, uint8_t* minute, uint8_t* second, uint8_t* hundredthSecond,
@@ -1339,7 +1286,14 @@ bool GetPropertyTime(const uint32_t deviceInstance, const uint16_t objectType,
     }
     if (objectType == OBJECT_TYPE_FILE && objectInstance == FILE_INSTANCE &&
         propertyIdentifier == PROPERTY_IDENTIFIER_MODIFICATION_DATE) {
-        *hour = 0; *minute = 0; *second = 0; *hundredthSecond = 0;
+        struct tm modified;
+        if (!DeviceLocalTm(g_fileModificationTime, &modified)) {
+            return false;
+        }
+        *hour = (uint8_t)modified.tm_hour;
+        *minute = (uint8_t)modified.tm_min;
+        *second = (uint8_t)modified.tm_sec;
+        *hundredthSecond = 0;
         return true;
     }
 #ifdef BBC_WITH_SC
@@ -1369,8 +1323,7 @@ bool GetPropertyTime(const uint32_t deviceInstance, const uint16_t objectType,
     return false;
 }
 
-// Ivory (File 1) - Modification_Date's Date half. Fixed at a nominal start-up
-// value; a real device would stamp this on every WriteFile.
+// Ivory (File 1) - Modification_Date's Date half: when the file last changed.
 bool GetPropertyDate(const uint32_t deviceInstance, const uint16_t objectType,
                      const uint32_t objectInstance, const uint32_t propertyIdentifier,
                      uint8_t* yearMinus1900, uint8_t* month, uint8_t* day, uint8_t* weekday,
@@ -1383,7 +1336,14 @@ bool GetPropertyDate(const uint32_t deviceInstance, const uint16_t objectType,
     }
     if (objectType == OBJECT_TYPE_FILE && objectInstance == FILE_INSTANCE &&
         propertyIdentifier == PROPERTY_IDENTIFIER_MODIFICATION_DATE) {
-        *yearMinus1900 = 126; *month = 1; *day = 1; *weekday = 4; // nominal 2026-01-01 Thu
+        struct tm modified;
+        if (!DeviceLocalTm(g_fileModificationTime, &modified)) {
+            return false;
+        }
+        *yearMinus1900 = (uint8_t)modified.tm_year;
+        *month = (uint8_t)(modified.tm_mon + 1);
+        *day = (uint8_t)modified.tm_mday;
+        *weekday = (uint8_t)(((modified.tm_wday + 6) % 7) + 1);  // tm: 0=Sunday; BACnet: 1=Monday
         return true;
     }
 #ifdef BBC_WITH_SC
@@ -1415,14 +1375,15 @@ bool GetPropertyDate(const uint32_t deviceInstance, const uint16_t objectType,
 }
 
 // -----------------------------------------------------------------------------
-// 2b. Property "set" callbacks - the heart of B-SA (DS-WP-B)
+// 4. Property Set callbacks: accept a client's WriteProperty (DS-WP-B)
 //
 // The stack calls these when a client sends WriteProperty to a commandable
 // output's Present_Value. The value arrives already decoded into the matching
 // data type, together with the priority (1..16) the client wrote at. We store it
 // in the object's Priority_Array; the stack recomputes Present_Value from the
 // array on the next read. A WriteProperty of NULL relinquishes a slot and arrives
-// through SetPropertyNull instead.
+// through SetPropertyNull instead. File 1 (Ivory)'s File_Size and Archive, and
+// the MS/TP Network Port's settings, are written here too.
 //
 // Return true when we accept the write; return false (optionally setting
 // *errorCode) to reject it, and the stack answers with a BACnet Error-PDU.
@@ -1441,7 +1402,7 @@ bool SetPropertyReal(const uint32_t deviceInstance, const uint16_t objectType,
         return false;
     }
     // Analog Value 1 "Diamond" is NOT written here: its Present_Value is the value
-    // this controller reads from the peer (section 2e), so it is read-only on the
+    // this controller reads from the peer (section 9), so it is read-only on the
     // network. See UpdateDiamondFromPeer() for how a new value reaches the stack.
     Commandable* c = GetCommandable(objectType, objectInstance);
     if (c != NULL && objectType == OBJECT_TYPE_ANALOG_OUTPUT &&
@@ -1490,7 +1451,8 @@ bool SetPropertyEnumerated(const uint32_t deviceInstance, const uint16_t objectT
     return false;
 }
 
-// UNSIGNED write - Multi-State Output 1 (Indigo) Present_Value (state 1..3).
+// UNSIGNED write - Multi-State Output 1 (Indigo) Present_Value (state 1..3), and
+// File 1 (Ivory)'s File_Size.
 bool SetPropertyUnsignedInteger(const uint32_t deviceInstance, const uint16_t objectType,
                                 const uint32_t objectInstance, const uint32_t propertyIdentifier,
                                 const uint32_t value, const bool useArrayIndex,
@@ -1501,7 +1463,7 @@ bool SetPropertyUnsignedInteger(const uint32_t deviceInstance, const uint16_t ob
     if (deviceInstance != g_deviceInstance) {
         return false;
     }
-    // The MS/TP port's Max_Master / Max_Info_Frames, at activation (section 1b).
+    // The MS/TP port's Max_Master / Max_Info_Frames, at activation (section 2).
     if (IsDataLinkPort(objectType, objectInstance, DataLink::MSTP)) {
         return SetDataLinkPortUnsigned(objectType, objectInstance, propertyIdentifier, value, errorCode);
     }
@@ -1519,6 +1481,26 @@ bool SetPropertyUnsignedInteger(const uint32_t deviceInstance, const uint16_t ob
         return ScNode::ResizeCertificateFile(objectInstance, value, errorCode);
     }
 #endif
+    // File 1 (Ivory)'s File_Size. A stream-access file whose size changes when it
+    // is written must have a writable File_Size (135-2024 cl. 12.13.6); the stack
+    // makes it writable for a writable stream-access File object, and the write
+    // lands here. A smaller value truncates the file and 0 empties it (the File
+    // object stays); a larger one extends it with zero octets, up to the space
+    // this device has (FILE_MAX_SIZE).
+    if (objectType == OBJECT_TYPE_FILE && objectInstance == FILE_INSTANCE &&
+        propertyIdentifier == PROPERTY_IDENTIFIER_FILE_SIZE) {
+        if (value > FILE_MAX_SIZE) {
+            *errorCode = ERROR_CODE_VALUE_OUT_OF_RANGE;
+            return false;
+        }
+        if (value > g_fileDataLength) {
+            memset(g_fileData + g_fileDataLength, 0, value - g_fileDataLength);
+        }
+        g_fileDataLength = value;
+        FileModified();
+        printf("WriteProperty: Ivory (File 1) File_Size <- %u\n", value);
+        return true;
+    }
     Commandable* c = GetCommandable(objectType, objectInstance);
     if (c != NULL && objectType == OBJECT_TYPE_MULTI_STATE_OUTPUT &&
         propertyIdentifier == PROPERTY_IDENTIFIER_PRESENT_VALUE) {
@@ -1561,7 +1543,7 @@ bool SetPropertyNull(const uint32_t deviceInstance, const uint16_t objectType,
     return false;
 }
 
-// Ivory (File 1)'s Archive (135-2024 cl. 12.12.4, writable) - the operator
+// Ivory (File 1)'s Archive (135-2024 cl. 12.13.8, writable) - the operator
 // marks a file as archived; this example just stores the flag.
 bool SetPropertyBool(const uint32_t deviceInstance, const uint16_t objectType,
                      const uint32_t objectInstance, const uint32_t propertyIdentifier,
@@ -1582,12 +1564,35 @@ bool SetPropertyBool(const uint32_t deviceInstance, const uint16_t objectType,
 }
 
 // -----------------------------------------------------------------------------
-// Shared password check for DeviceCommunicationControl and ReinitializeDevice.
-// A device with no configured password (DCC_PASSWORD == "") accepts any request.
-// The length is checked first (so the byte compare never reads past the wire
-// buffer, which is NOT null-terminated). The byte loop folds into one accumulator
-// rather than short-circuiting on the first wrong byte, so it does not leak WHERE
-// the password first differs; the length itself is not treated as secret.
+// 5. DeviceCommunicationControl and ReinitializeDevice: password-checked device
+//    management (DM-DCC-B, DM-RD-B, DM-BR-B)
+//    https://bacnetstack.com/documentation/using-the-stack/device-communication-control/
+//    https://bacnetstack.com/documentation/using-the-stack/reinitialize-device/
+//
+// A management station sends DeviceCommunicationControl to tell a device to stop
+// or resume initiating messages - useful to quiet a noisy device during
+// commissioning - and ReinitializeDevice to restart it, to apply pending Network
+// Port changes, or to step it through a backup or a restore. The CAS BACnet Stack
+// runs the enable/disable state machine (and the optional re-enable timer), the
+// restart exchange and the backup/restore sequence; these callbacks check the
+// optional password and tell the application what was asked.
+//
+// Return true to accept. On a false return, set *errorCode to the error you
+// mean, on every path. If you leave it unset, DeviceCommunicationControl answers
+// SECURITY / password-failure (the stack presets that code) and
+// ReinitializeDevice answers SERVICES / service-request-denied.
+// DeviceCommunicationControl sends optional-functionality-not-supported and
+// service-request-denied as SERVICES errors, and any other code as SECURITY /
+// password-failure.
+// -----------------------------------------------------------------------------
+
+// The password check both services share. A device with no configured password
+// (DCC_PASSWORD == "") accepts any request. The stack hands over the password
+// with its length; compare the length first, then the bytes - never strcmp a
+// BACnet CharacterString, which may legitimately contain a NUL. The byte loop
+// does not stop at the first wrong byte, but do not read it as a security
+// measure: the password crosses the wire in PLAINTEXT, so it is a guard against
+// accidents, not a security boundary. If you need real protection, use BACnet/SC.
 static bool PasswordAccepted(const char* password, uint32_t passwordLength) {
     const uint32_t requiredLength = (uint32_t)strlen(DCC_PASSWORD);
     if (requiredLength == 0) {
@@ -1603,74 +1608,33 @@ static bool PasswordAccepted(const char* password, uint32_t passwordLength) {
     return diff == 0;
 }
 
-// -----------------------------------------------------------------------------
-// 2c. DeviceCommunicationControl callback - the B-ASC addition (DM-DCC-B)
-//
-// A management station sends DeviceCommunicationControl to tell a device to stop
-// or resume communicating - useful to quiet a noisy device during commissioning.
-// The CAS BACnet Stack runs the actual enable/disable state machine (and the
-// optional re-enable timer) for us; this callback's job is to (a) validate the
-// optional password and (b) let the application know what was asked.
+// DeviceCommunicationControl (DM-DCC-B).
 //
 //   enableDisable: 0 = enable (resume), 1 = disable (stop initiating AND
 //                  responding), 2 = disable-initiation (keep responding).
 //   useTimeDuration/timeDuration: if set, the device auto-re-enables after
 //                  timeDuration minutes. The stack handles that timer.
 //
-// Return true to accept (the stack then applies the new communication state), or
-// false with *errorCode = password-failure to reject a bad password.
-//
 // NOTE (Protocol_Revision >= 20): the plain "disable" value (1) is DEPRECATED.
 // Even if this callback accepts it, the stack rejects the request with
 // service-request-denied - the standard now expects "disable-initiation" (2)
-// (the device keeps answering reads but stops initiating). So at rev 24 only
-// enable (0) and disable-initiation (2) actually take effect.
-// -----------------------------------------------------------------------------
+// (the device keeps answering reads but stops initiating). So at revision 30
+// only enable (0) and disable-initiation (2) actually take effect.
 bool DeviceCommunicationControl(const uint32_t deviceInstance, const uint8_t enableDisable,
                                 const char* password, const uint8_t passwordLength,
                                 const bool useTimeDuration, const uint16_t timeDuration,
                                 uint32_t* errorCode) {
     if (deviceInstance != g_deviceInstance) {
-        // Not our device. Set *errorCode even here - see the note at the end of
-        // this function: a false return with *errorCode unset ships
-        // "Error Code = success(84)", which is meaningless on the wire.
+        // Not our device. Set *errorCode on every false return (section 5 header).
         *errorCode = ERROR_CODE_OPTIONAL_FUNCTIONALITY_NOT_SUPPORTED;
         return false;
     }
-
-    // Check the password if this device requires one. A device with no configured
-    // password (DCC_PASSWORD == "") accepts any request.
-    //
-    // Compare by LENGTH FIRST, then bytes. The reason is not buffer safety - the
-    // stack hands us a null-terminated string - it is that a BACnet
-    // CharacterString may legitimately contain embedded NULs, and strcmp would
-    // silently compare only up to the first one. Never strcmp a wire string.
-    //
-    // On a mismatch we set *errorCode = password-failure, and the stack pairs
-    // that specific code with Error Class = SECURITY (clause 16.1.1.3.1).
-    //
-    // NOTE ON SECURITY, because this is a tutorial and the honest answer matters:
-    // a DCC password crosses the wire in PLAINTEXT. This is not a security
-    // boundary - it is a guard against accidents. Anyone who can time this
-    // compare can simply sniff the password instead. If you need real protection,
-    // use BACnet/SC. (Do not read the accumulator loop below as a constant-time
-    // compare: the printf on the reject path dwarfs any timing signal it removes.)
-    const size_t requiredLength = strlen(DCC_PASSWORD);
-    if (requiredLength > 0) {
-        bool matches = (password != NULL) && (passwordLength == requiredLength);
-        if (matches) {
-            for (size_t i = 0; i < requiredLength; ++i) {
-                if (password[i] != DCC_PASSWORD[i]) {
-                    matches = false;
-                    break;
-                }
-            }
-        }
-        if (!matches) {
-            printf("DeviceCommunicationControl: REJECTED (password failure)\n");
-            *errorCode = ERROR_CODE_PASSWORD_FAILURE;
-            return false;
-        }
+    // On a mismatch, password-failure: the stack pairs that code with Error Class
+    // SECURITY (clause 16.1.1.3.1).
+    if (!PasswordAccepted(password, passwordLength)) {
+        printf("DeviceCommunicationControl: REJECTED (password failure)\n");
+        *errorCode = ERROR_CODE_PASSWORD_FAILURE;
+        return false;
     }
 
     // NOTE: the stack applies the deprecation rule AFTER this callback. For the
@@ -1687,24 +1651,8 @@ bool DeviceCommunicationControl(const uint32_t deviceInstance, const uint8_t ena
         printf("DeviceCommunicationControl: %s (indefinitely)\n", action);
     }
     // Accept. Nothing to write to *errorCode on the success path.
-    //
-    // IMPORTANT, AND IT IS NOT WHAT YOU WOULD GUESS: this callback MUST set
-    // *errorCode on EVERY `false` return. The DCC path has no default. The stack
-    // pre-initialises errorCode to BACnetErrorCode::success (which is 84, NOT 0)
-    // and then, on a false return, does:
-    //     if (errorCode == passwordFailure) -> Error Class SECURITY
-    //     else                              -> Error Class SERVICES, code = errorCode
-    // So returning false without setting *errorCode puts the literal nonsense
-    // "Error Class = SERVICES, Error Code = success(84)" on the wire.
-    //
-    // This differs from the SetProperty* callbacks, which DO have a sensible
-    // fallback (writeAccessDenied) - so do not carry the habit across.
     return true;
 }
-
-// -----------------------------------------------------------------------------
-// 2d. The remaining B-AAC service callbacks
-// -----------------------------------------------------------------------------
 
 // ReinitializeDevice (DM-RD-B) - ALSO the DM-BR-B backup/restore state machine
 // entry point. reinitializedState: 0=COLDSTART, 1=WARMSTART, 2=STARTBACKUP,
@@ -1721,8 +1669,7 @@ bool ReinitializeDevice(const uint32_t deviceInstance, const uint32_t reinitiali
                         const char* password, const uint32_t passwordLength,
                         uint32_t* errorCode) {
     if (deviceInstance != g_deviceInstance) {
-        // Not our device. Set *errorCode even here (see the DCC note): an unset
-        // false return ships the meaningless "Error Code = success(84)".
+        // Not our device. Set *errorCode on every false return (section 5 header).
         *errorCode = ERROR_CODE_OPTIONAL_FUNCTIONALITY_NOT_SUPPORTED;
         return false;
     }
@@ -1783,8 +1730,13 @@ bool ReinitializeDevice(const uint32_t deviceInstance, const uint32_t reinitiali
 }
 
 // -----------------------------------------------------------------------------
-// DM-BR-B: File I/O (backup/restore payload) + the four backup/restore
-// lifecycle callbacks. File 1 (Ivory) is a small in-memory STREAM-access file.
+// 6. Backup and restore: File 1's data and the backup/restore callbacks (DM-BR-B)
+//
+// File 1 (Ivory) is a small in-memory STREAM-access file. AtomicReadFile and
+// AtomicWriteFile reach it through ReadFile / WriteFile; the stack calls the four
+// Prepare/Complete callbacks as ReinitializeDevice steps it through a backup or
+// a restore. The Network Port Command callback is here too: on the BACnet/SC
+// port it touches the certificate Files.
 // -----------------------------------------------------------------------------
 bool ReadFile(const uint32_t deviceInstance, const uint32_t fileInstance, const uint32_t fileStart,
              const uint32_t requestedCount, uint8_t* fileData, uint32_t* fileDataLength,
@@ -1838,6 +1790,7 @@ bool WriteFile(const uint32_t deviceInstance, const uint32_t fileInstance, const
     if (start + fileDataLength > g_fileDataLength) {
         g_fileDataLength = start + fileDataLength;
     }
+    FileModified();
     *ackFileStart = (int32_t)start;
     printf("WriteFile: Ivory <- %u byte(s) at offset %d\n", fileDataLength, (int)start);
     return true;
@@ -1900,6 +1853,12 @@ bool CompleteRestore(const uint32_t deviceInstance, const bool wasAborted) {
            wasAborted ? "true" : "false", g_fileDataLength);
     return true;
 }
+
+// -----------------------------------------------------------------------------
+// 7. Time synchronisation and AcknowledgeAlarm (DM-TS-B, DM-UTC-B, AE-ACK-B)
+//    https://bacnetstack.com/documentation/platforms/time/
+//    https://bacnetstack.com/documentation/using-the-stack/cov-alarms-trends/
+// -----------------------------------------------------------------------------
 
 // SetSystemTime (DM-TS-B and DM-UTC-B). The stack executes both
 // TimeSynchronization and UTCTimeSynchronization and, after converting UTC to
@@ -1985,7 +1944,7 @@ bool AcknowledgeAlarm(const uint32_t deviceInstance, const uint32_t /*acknowledg
 }
 
 // -----------------------------------------------------------------------------
-// The transport's addressing, per data link
+// 8. The transport's addressing, per data link
 //
 // The stack names every peer by a CONNECTION STRING - the data link's own address
 // for it - and every message by the Network Port it travels on:
@@ -2049,7 +2008,9 @@ static void LocalBroadcastConnString(uint8_t out[6]) {
 static const uint8_t MSTP_BROADCAST_MAC_ADDRESS = 0xFF;
 
 // -----------------------------------------------------------------------------
-// 2e. Reading another device's objects (DS-RP-A, DS-RPM-A)
+// 9. Reading another device's objects (DS-RP-A, DS-RPM-A)
+//    https://bacnetstack.com/documentation/using-the-stack/acting-as-a-client/
+//    https://bacnetstack.com/documentation/reference/xml-json-payloads/
 //
 // Sending a read is one call, BACnetStack_SendReadProperty(). Getting the VALUE
 // back is the part to understand: the stack has no callback that hands an
@@ -2789,7 +2750,938 @@ static void SendWhoIsBroadcast() {
 }
 
 // -----------------------------------------------------------------------------
-// 3. main()
+// 10. Device setup: the steps main() runs, one function each
+//
+// main() (section 11) calls these in order. Every stack setup call returns a
+// bool; a real device should always check it, so this example does too: each
+// function prints what failed and returns false, and main() then exits.
+// -----------------------------------------------------------------------------
+
+// --- Open the data link ----------------------------------------------------
+static bool OpenDataLink() {
+    // Only the chosen data link is opened. This example owns each one itself:
+    // its own UDP socket for BACnet/IP and BACnet/IPv6 (rather than calling
+    // CASExampleHelper::SetupUDP(), so its receive callback can see the peer's
+    // answers to its reads - section 9), the serial port for MS/TP, and the
+    // hub connection for BACnet/SC.
+    g_bacnetIpUdpPort = g_options.udpPort;
+    if (g_options.dataLink == DataLink::IPv4) {
+        if (!g_udp.Connect(g_options.udpPort)) {
+            printf("Error: Failed to bind UDP port %u.\n", (unsigned)g_options.udpPort);
+            return false;
+        }
+        printf("FYI: Listening for BACnet/IP on UDP port %u (Network Port %u).\n",
+               (unsigned)g_options.udpPort, NETWORK_PORT_INSTANCE);
+        // Capture the BACnet/IP addressing the Network Port object will report.
+        if (!CASExampleHelper::GetLocalIPv4(g_ipAddress, g_ipSubnetMask)) {
+            printf("FYI: could not read a local IPv4 address; Network Port IP_Address "
+                   "will report 0.0.0.0.\n");
+        }
+    }
+    if (g_options.dataLink == DataLink::IPv6) {
+        // --interface <n>: join the multicast group on one interface only (0 = every
+        // IPv6 interface that is up).
+        if (!g_udp6.Connect(g_options.udpPort, g_options.ipv6InterfaceIndex)) {
+            printf("Error: Failed to bind UDP port %u over IPv6.\n", (unsigned)g_options.udpPort);
+            return false;
+        }
+        printf("FYI: Listening for BACnet/IPv6 on UDP port %u (Network Port %u); joined the multicast group "
+               "FF02::BAC0 on %u interface(s).\n",
+               (unsigned)g_options.udpPort, IPV6_NETWORK_PORT_INSTANCE, (unsigned)g_udp6.GetJoinedInterfaceCount());
+        // The IPv6 Network Port reports the host's address, prefix length and
+        // default gateway (section 2).
+        if (GetLocalIPv6Address(g_options.ipv6InterfaceIndex, &g_ipv6Address)) {
+            char addressText[64];
+            printf("FYI: IPv6 address %s/%u (Network Port %u IPv6_Address)\n",
+                   FormatIPv6Address(g_ipv6Address.address, addressText, sizeof(addressText)),
+                   (unsigned)g_ipv6Address.prefixLength, IPV6_NETWORK_PORT_INSTANCE);
+        } else {
+            printf("FYI: could not read a local IPv6 address; Network Port IPv6_Address will report ::.\n");
+        }
+    }
+    if (g_options.dataLink == DataLink::IPv6 && g_ipv6Address.linkSpeedBitsPerSecond > 0.0) {
+        // The speed of the interface the IPv6 address came from (Windows).
+        g_linkSpeedBitsPerSecond = (float)g_ipv6Address.linkSpeedBitsPerSecond;
+    } else if (g_options.dataLink == DataLink::IPv4 || g_options.dataLink == DataLink::IPv6) {
+        // On POSIX the IPv6 port falls back to this too: the IPv4 helper's
+        // primary interface, which may not be the IPv6 one.
+        double linkSpeedBitsPerSecond = 0.0;
+        if (CASExampleHelper::GetLocalLinkSpeedBitsPerSecond(&linkSpeedBitsPerSecond)) {
+            g_linkSpeedBitsPerSecond = (float)linkSpeedBitsPerSecond;
+        } else {
+            printf("FYI: could not determine the local link speed; Network Port "
+                   "Link_Speed will report 0.0 (indeterminable).\n");
+        }
+    }
+    if (g_options.dataLink == DataLink::MSTP) {
+        if (!MstpDataLink::Open(g_options.mstpPortName.c_str(), g_options.mstpBaudRate)) {
+            return false;  // the reason has been printed
+        }
+        printf("FYI: MS/TP on %s at %u baud, MAC %u, Max_Master %u, Max_Info_Frames %u (Network Port %u).\n",
+               g_options.mstpPortName.c_str(), g_options.mstpBaudRate, (unsigned)g_options.mstpMacAddress,
+               (unsigned)g_options.mstpMaxMaster, (unsigned)g_options.mstpMaxInfoFrames,
+               MSTP_NETWORK_PORT_INSTANCE);
+#if defined(_WIN32)
+        // MS/TP's timers are a few milliseconds long, and the main loop sleeps
+        // 1 ms per pass. Windows' default timer tick is 15.6 ms, which would make
+        // that sleep 15 ms and the station miss its token. timeBeginPeriod(1)
+        // asks for a 1 ms tick for as long as the program runs.
+        timeBeginPeriod(1);
+#endif
+    }
+#ifdef BBC_WITH_SC
+    if (g_options.dataLink == DataLink::SC) {
+        // The certificates come first. Without an operational certificate there
+        // is nothing to connect with: the request zip has been made and how to go
+        // on has been printed.
+        if (!ScNode::PrepareCertificates(g_options.scCertificateDirectory, g_deviceInstance, g_deviceName)) {
+            return false;
+        }
+    }
+#endif
+    return true;
+}
+
+// --- Register callbacks ----------------------------------------------------
+static void RegisterCallbacks() {
+    // The time callback is shared boilerplate (RegisterCommonCallbacks also
+    // registers the helper's transport callbacks; the two calls after it replace
+    // those with this example's own, which name the active data link's Network
+    // Port - the stack identifies a link by its Network Port INSTANCE).
+    CASExampleHelper::RegisterCommonCallbacks();
+    BACnetStack_RegisterCallbackReceiveMessageForPort(CallbackReceiveMessage);
+    BACnetStack_RegisterCallbackSendMessageForPort(CallbackSendMessage);
+    // DS-RP-A / DS-RPM-A: learn the peer's address from its I-Am (section 9).
+    BACnetStack_RegisterHookIAm(HookIAm);
+    // The property callbacks are specific to this example (sections 3 and 4).
+    // https://bacnetstack.com/documentation/api-reference/property-callbacks/
+    BACnetStack_RegisterCallbackGetPropertyReal(GetPropertyReal);
+    BACnetStack_RegisterCallbackGetPropertyEnumerated(GetPropertyEnumerated);
+    BACnetStack_RegisterCallbackGetPropertyUnsignedInteger(GetPropertyUnsignedInteger);
+    BACnetStack_RegisterCallbackGetPropertyCharacterString(GetPropertyCharString);
+    BACnetStack_RegisterCallbackGetPropertyBool(GetPropertyBool);
+    BACnetStack_RegisterCallbackGetPropertyOctetString(GetPropertyOctetString);
+    BACnetStack_RegisterCallbackGetPropertyTime(GetPropertyTime);
+    BACnetStack_RegisterCallbackGetPropertyDate(GetPropertyDate);
+    // The "set" callbacks accept WriteProperty (DS-WP-B). One callback per
+    // written data type, plus the NULL callback that relinquishes a priority slot.
+    BACnetStack_RegisterCallbackSetPropertyReal(SetPropertyReal);
+    BACnetStack_RegisterCallbackSetPropertyEnumerated(SetPropertyEnumerated);
+    BACnetStack_RegisterCallbackSetPropertyUnsignedInteger(SetPropertyUnsignedInteger);
+    BACnetStack_RegisterCallbackSetPropertyNull(SetPropertyNull);
+    BACnetStack_RegisterCallbackSetPropertyBool(SetPropertyBool);
+    // Device-management and alarm callbacks (sections 5 and 7).
+    BACnetStack_RegisterCallbackDeviceCommunicationControl(DeviceCommunicationControl); // DM-DCC-B
+    BACnetStack_RegisterCallbackReinitializeDevice(ReinitializeDevice);                 // DM-RD-B + DM-BR-B
+    BACnetStack_RegisterCallbackSetSystemTime(SetSystemTime);              // DM-TS-B / DM-UTC-B
+    BACnetStack_RegisterCallbackAcknowledgeAlarm(AcknowledgeAlarm);                     // AE-ACK-B
+    // DM-BR-B: File I/O + backup/restore lifecycle (section 6; all required together).
+    BACnetStack_RegisterCallbackReadFile(ReadFile);
+    BACnetStack_RegisterCallbackWriteFile(WriteFile);
+    BACnetStack_RegisterCallbackPrepareBackup(PrepareBackup);
+    BACnetStack_RegisterCallbackCompleteBackup(CompleteBackup);
+    BACnetStack_RegisterCallbackPrepareRestore(PrepareRestore);
+    BACnetStack_RegisterCallbackCompleteRestore(CompleteRestore);
+    // The Network Port Command property (DISCARD_CHANGES, and GENERATE_CSR_FILE
+    // on the BACnet/SC port).
+    BACnetStack_RegisterCallbackNetworkPortCommand(NetworkPortCommand);
+    // MS/TP: the engine's byte callbacks. From the first BACnetStack_Tick() after
+    // the MS/TP Network Port exists, the stack runs the token ring itself.
+    if (g_options.dataLink == DataLink::MSTP) {
+        MstpDataLink::RegisterCallbacks();
+    }
+}
+
+// --- Enable the services ---------------------------------------------------
+static bool EnableServices() {
+    // Enable the services a B-BC must execute. We set each one explicitly so the
+    // profile requirements are obvious. (We deliberately do NOT enable SubscribeCOV -
+    // DS-COV-B is not required by B-BC.)
+    const struct { uint32_t service; const char* name; } services[] = {
+        { SERVICE_READ_PROPERTY,                 "ReadProperty (DS-RP-B)" },
+        { SERVICE_READ_PROPERTY_MULTIPLE,        "ReadPropertyMultiple (DS-RPM-B)" },
+        { SERVICE_WRITE_PROPERTY,                "WriteProperty (DS-WP-B)" },
+        { SERVICE_WRITE_PROPERTY_MULTIPLE,       "WritePropertyMultiple (DS-WPM-B)" },
+        { SERVICE_DEVICE_COMMUNICATION_CONTROL,  "DeviceCommunicationControl (DM-DCC-B)" },
+        { SERVICE_REINITIALIZE_DEVICE,           "ReinitializeDevice (DM-RD-B / DM-BR-B)" },
+        { SERVICE_TIME_SYNCHRONIZATION,          "TimeSynchronization (DM-TS-B)" },
+        { SERVICE_UTC_TIME_SYNCHRONIZATION,      "UTCTimeSynchronization (DM-UTC-B)" },
+        { SERVICE_ACKNOWLEDGE_ALARM,             "AcknowledgeAlarm (AE-ACK-B)" },
+        { SERVICE_GET_EVENT_INFORMATION,         "GetEventInformation (AE-INFO-B)" },
+        { SERVICE_CONFIRMED_EVENT_NOTIFICATION,  "ConfirmedEventNotification (AE-N-I-B)" },
+        { SERVICE_UNCONFIRMED_EVENT_NOTIFICATION,"UnconfirmedEventNotification (AE-N-I-B)" },
+        { SERVICE_ATOMIC_READ_FILE,              "AtomicReadFile (DM-BR-B)" },
+        { SERVICE_ATOMIC_WRITE_FILE,             "AtomicWriteFile (DM-BR-B)" },
+        { SERVICE_READ_RANGE,                    "ReadRange (T-ATR-B)" },
+    };
+    for (size_t i = 0; i < sizeof(services) / sizeof(services[0]); ++i) {
+        if (!BACnetStack_SetServiceEnabled(g_deviceInstance, services[i].service, true)) {
+            printf("Error: Failed to enable the %s service.\n", services[i].name);
+            return false;
+        }
+    }
+
+    // Discovery: Who-Is/I-Am (DM-DDB-B) and Who-Has/I-Have (DM-DOB-B).
+    //
+    // These need enabling even though the device already ANSWERS them. The
+    // stack's service defaults are Who-Is, Who-Has and ReadProperty only - I-Am
+    // and I-Have are off. Who-Is is answered and the start-up I-Am is sent
+    // regardless, but Protocol_Services_Supported is built from these settings,
+    // so without these calls the device DOES I-Am and I-Have while telling every
+    // client it supports neither. The README claims DM-DDB-B and DM-DOB-B; this
+    // is what makes the claim true on the wire.
+    if (!BACnetStack_SetServiceEnabled(g_deviceInstance, SERVICE_WHO_IS, true) ||
+        !BACnetStack_SetServiceEnabled(g_deviceInstance, SERVICE_I_AM, true) ||
+        !BACnetStack_SetServiceEnabled(g_deviceInstance, SERVICE_WHO_HAS, true) ||
+        !BACnetStack_SetServiceEnabled(g_deviceInstance, SERVICE_I_HAVE, true)) {
+        printf("Error: Failed to enable the discovery services (Who-Is/I-Am, Who-Has/I-Have).\n");
+        return false;
+    }
+    return true;
+}
+
+// --- Add the read-only sensor objects ---------------------------------------
+static bool AddSensorObjects() {
+    // Every stack setup call returns a bool; a real device should always check
+    // it, so this example does too.
+    if (!BACnetStack_AddObject(g_deviceInstance, OBJECT_TYPE_ANALOG_INPUT, ANALOG_INPUT_INSTANCE)) {
+        printf("Error: Failed to add Analog Input %u (Bronze).\n", ANALOG_INPUT_INSTANCE);
+        return false;
+    }
+    if (!BACnetStack_AddObject(g_deviceInstance, OBJECT_TYPE_BINARY_INPUT, BINARY_INPUT_INSTANCE)) {
+        printf("Error: Failed to add Binary Input %u (Emerald).\n", BINARY_INPUT_INSTANCE);
+        return false;
+    }
+    if (!BACnetStack_AddObject(g_deviceInstance, OBJECT_TYPE_MULTI_STATE_INPUT, MULTI_STATE_INPUT_INSTANCE)) {
+        printf("Error: Failed to add Multi-State Input %u (Hot Pink).\n", MULTI_STATE_INPUT_INSTANCE);
+        return false;
+    }
+    return true;
+}
+
+// --- Add the commandable outputs and the Analog Value ------------------------
+static bool AddOutputAndValueObjects() {
+    // These accept WriteProperty. We make each one commandable below.
+    if (!BACnetStack_AddObject(g_deviceInstance, OBJECT_TYPE_ANALOG_OUTPUT, ANALOG_OUTPUT_INSTANCE)) {
+        printf("Error: Failed to add Analog Output %u (Chartreuse).\n", ANALOG_OUTPUT_INSTANCE);
+        return false;
+    }
+    if (!BACnetStack_AddObject(g_deviceInstance, OBJECT_TYPE_BINARY_OUTPUT, BINARY_OUTPUT_INSTANCE)) {
+        printf("Error: Failed to add Binary Output %u (Fuchsia).\n", BINARY_OUTPUT_INSTANCE);
+        return false;
+    }
+    if (!BACnetStack_AddObject(g_deviceInstance, OBJECT_TYPE_MULTI_STATE_OUTPUT, MULTI_STATE_OUTPUT_INSTANCE)) {
+        printf("Error: Failed to add Multi-State Output %u (Indigo).\n", MULTI_STATE_OUTPUT_INSTANCE);
+        return false;
+    }
+
+    // Analog Value 1 (Diamond): the alarm-capable value (ConfigureAlarming).
+    if (!BACnetStack_AddObject(g_deviceInstance, OBJECT_TYPE_ANALOG_VALUE, ANALOG_VALUE_INSTANCE)) {
+        printf("Error: Failed to add Analog Value %u (Diamond).\n", ANALOG_VALUE_INSTANCE);
+        return false;
+    }
+    return true;
+}
+
+// --- Add the Network Port object -------------------------------------------
+static bool AddNetworkPort() {
+    // https://bacnetstack.com/documentation/data-links/bacnet-ip/network-port/
+    // Every BACnet device (Protocol_Revision 17+) must have at least one Network
+    // Port object describing the port it talks on. This one is the BACnet/IP
+    // application port; it is the lowest layer, so its reference port is "none".
+    // networkNumber 0 with quality "unknown" describes a local port that has not
+    // learned its network number - the right answer for a device that is not a
+    // router and has not been told one.
+    //
+    // ONE Network Port, the active data link's (section 2). The stack serves its
+    // Network_Type-specific properties and asks the Get callbacks for the values
+    // only the application knows.
+    if (g_options.dataLink == DataLink::IPv4 &&
+        !BACnetStack_AddNetworkPortObject(
+            g_deviceInstance, NETWORK_PORT_INSTANCE,
+            NETWORK_PORT_NETWORK_TYPE_IPV4,
+            NETWORK_PORT_PROTOCOL_LEVEL_BACNET_APPLICATION,
+            0,  // networkNumber: not configured
+            NETWORK_NUMBER_QUALITY_UNKNOWN,
+            NETWORK_PORT_REFERENCE_PORT_NONE)) {
+        printf("Error: Failed to add Network Port 1 (Vermilion).\n");
+        return false;
+    }
+    // BACnet/IPv6: IPv6_Address, IPv6_Prefix_Length, BACnet_IPv6_UDP_Port and
+    // IPv6_Default_Gateway come from the Get callbacks; MAC_Address (the 3-octet
+    // VMAC, from the device instance) and the multicast address from the stack.
+    if (g_options.dataLink == DataLink::IPv6 &&
+        !BACnetStack_AddNetworkPortObject(g_deviceInstance, IPV6_NETWORK_PORT_INSTANCE,
+                                          NETWORK_PORT_NETWORK_TYPE_IPV6,
+                                          NETWORK_PORT_PROTOCOL_LEVEL_BACNET_APPLICATION, 0,
+                                          NETWORK_NUMBER_QUALITY_UNKNOWN, NETWORK_PORT_REFERENCE_PORT_NONE)) {
+        printf("Error: Failed to add Network Port %u (Cerulean).\n", IPV6_NETWORK_PORT_INSTANCE);
+        return false;
+    }
+    // MS/TP: MAC_Address, Max_Master, Max_Info_Frames and Link_Speed (the baud
+    // rate) come from the Get callbacks - and the MS/TP engine reads its own
+    // settings from them too.
+    if (g_options.dataLink == DataLink::MSTP &&
+        !BACnetStack_AddNetworkPortObject(g_deviceInstance, MSTP_NETWORK_PORT_INSTANCE,
+                                          NETWORK_PORT_NETWORK_TYPE_MSTP,
+                                          NETWORK_PORT_PROTOCOL_LEVEL_BACNET_APPLICATION, 0,
+                                          NETWORK_NUMBER_QUALITY_UNKNOWN, NETWORK_PORT_REFERENCE_PORT_NONE)) {
+        printf("Error: Failed to add Network Port %u (Amber).\n", MSTP_NETWORK_PORT_INSTANCE);
+        return false;
+    }
+    // Link_Speed is OPTIONAL on the stack's BACnet/IPv6 and MS/TP Network Ports:
+    // without this a read answers unknown-property and the Get callback is never
+    // asked. (On MS/TP it is the baud rate; checked through an MS/TP router.)
+    if (g_options.dataLink == DataLink::IPv6 || g_options.dataLink == DataLink::MSTP) {
+        const uint32_t dataLinkPortInstance = ActiveNetworkPortInstance();
+        if (!BACnetStack_SetPropertyEnabled(g_deviceInstance, OBJECT_TYPE_NETWORK_PORT, dataLinkPortInstance,
+                                            PROPERTY_IDENTIFIER_LINK_SPEED, true)) {
+            printf("Error: Failed to enable Link_Speed on Network Port %u.\n", dataLinkPortInstance);
+            return false;
+        }
+    }
+#ifdef BBC_WITH_SC
+    // BACnet/SC: the port, its hubs, its timers and its certificate Files 2-5 -
+    // sc/ScNode.cpp has the order the stack needs them in.
+    if (g_options.dataLink == DataLink::SC &&
+        !ScNode::AddNetworkPort(g_deviceInstance, SC_NETWORK_PORT_INSTANCE, g_options.scPrimaryHubUri,
+                                g_options.scFailoverHubUri)) {
+        return false;  // the reason has been printed
+    }
+#endif
+    return true;
+}
+
+// --- Enable the OPTIONAL properties we choose to expose ---------------------
+static bool EnableOptionalProperties() {
+    // The stack automatically enables an object's REQUIRED properties when the
+    // object is added (AddObject / AddNetworkPortObject) - so Units, Polarity,
+    // Number_Of_States, Out_Of_Service, and the Network Port's BACnet/IP
+    // addressing (IP_Address, IP_Subnet_Mask, BACnet_IP_UDP_Port, ...) are
+    // already enabled; our Get* callbacks just supply their values. Only
+    // OPTIONAL properties need SetPropertyEnabled. State_Text is optional on a
+    // Multi-State Input, so we enable it here (and serve it in GetPropertyCharString).
+    //
+    // The Device's Description is optional too, and it is an easy one to get
+    // wrong: serving it from a Get callback is NOT enough. The stack checks
+    // IsPropertyEnabled BEFORE it ever reaches the callbacks, and for an optional
+    // property that check falls back to "is it required?" - which is false. So a
+    // Description branch in the callback without this enable is DEAD CODE, and
+    // the client reads back Error: unknown-property.
+    if (!BACnetStack_SetPropertyEnabled(g_deviceInstance, OBJECT_TYPE_DEVICE,
+                                        g_deviceInstance, PROPERTY_IDENTIFIER_DESCRIPTION, true)) {
+        printf("Error: Failed to enable Description on the Device object.\n");
+        return false;
+    }
+
+    if (!BACnetStack_SetPropertyEnabled(g_deviceInstance, OBJECT_TYPE_MULTI_STATE_INPUT,
+                                        MULTI_STATE_INPUT_INSTANCE, PROPERTY_IDENTIFIER_STATE_TEXT, true)) {
+        printf("Error: Failed to enable State_Text on Multi-State Input 1 (Hot Pink).\n");
+        return false;
+    }
+    return true;
+}
+
+// --- Make the output objects commandable -----------------------------------
+static bool MakeOutputsCommandable() {
+    // A commandable object's Present_Value is resolved from a 16-slot
+    // Priority_Array plus a Relinquish_Default: a WriteProperty sets a slot,
+    // writing NULL relinquishes it, and the highest-priority non-null slot (or
+    // Relinquish_Default) wins.
+    //
+    // WORTH KNOWING BEFORE YOU COPY THIS: for ANALOG/BINARY/MULTI-STATE OUTPUT
+    // the three calls below are effectively NO-OPS. They reproduce the
+    // stack's own defaults:
+    //   - Present_Value on an output object is already required AND writable,
+    //     and Priority_Array / Relinquish_Default are required - so AddObject
+    //     already enabled all three; and
+    //   - the stack treats an output object's Present_Value as commandable
+    //     unconditionally - it consults no enable at all.
+    // Delete this loop and these objects still accept WriteProperty. Nothing
+    // here "flips the object into commandable mode"; the stack already did.
+    //
+    // So why keep it? Because it states the commandable contract in one visible
+    // place, and because it becomes LOAD-BEARING the moment you copy this pattern
+    // to an optionally-commandable type - Analog Value, Binary Value, Multi-State
+    // Value. There Priority_Array / Relinquish_Default default to OPTIONAL (not
+    // enabled), and the stack requires BOTH to be
+    // enabled before it will treat the object as commandable. Omit these calls on
+    // an Analog Value and it silently is not commandable.
+    //
+    // Carry the INSTANCE alongside the type rather than assuming instance 1. On
+    // these output types the distinction is benign (see above) - but it is fatal
+    // on a Value type, where the enable must land on the exact object you mean.
+    // Say what you mean, so the pattern stays correct when it is copied.
+    struct CommandableObject { uint16_t type; uint32_t instance; };
+    const CommandableObject outputs[] = {
+        { OBJECT_TYPE_ANALOG_OUTPUT,      ANALOG_OUTPUT_INSTANCE },
+        { OBJECT_TYPE_BINARY_OUTPUT,      BINARY_OUTPUT_INSTANCE },
+        { OBJECT_TYPE_MULTI_STATE_OUTPUT, MULTI_STATE_OUTPUT_INSTANCE },
+    };
+    for (size_t i = 0; i < sizeof(outputs) / sizeof(outputs[0]); ++i) {
+        if (!BACnetStack_SetPropertyEnabled(g_deviceInstance, outputs[i].type, outputs[i].instance,
+                                            PROPERTY_IDENTIFIER_PRIORITY_ARRAY, true) ||
+            !BACnetStack_SetPropertyEnabled(g_deviceInstance, outputs[i].type, outputs[i].instance,
+                                            PROPERTY_IDENTIFIER_RELINQUISH_DEFAULT, true) ||
+            !BACnetStack_SetPropertyWritable(g_deviceInstance, outputs[i].type, outputs[i].instance,
+                                             PROPERTY_IDENTIFIER_PRESENT_VALUE, true)) {
+            printf("Error: Failed to make object type %u instance %u commandable.\n",
+                   outputs[i].type, outputs[i].instance);
+            return false;
+        }
+    }
+    return true;
+}
+
+// --- Configure intrinsic alarming (AE-N-I-B / AE-ACK-B / AE-INFO-B / AE-CRL-B)
+// https://bacnetstack.com/documentation/using-the-stack/cov-alarms-trends/
+static bool ConfigureAlarming() {
+    // 1) Analog Value 1 "Diamond" holds the humidity this controller reads from
+    //    the peer (section 9), so its Present_Value stays READ-ONLY: the alarm
+    //    fires when the PEER's value crosses a limit (>90 or <10), not when a
+    //    client writes Diamond. Reliability is optional on an Analog Value; enable
+    //    it so Diamond can say when that reading is not to be trusted (the peer
+    //    went silent, or reports its own sensor faulty). The stack builds the
+    //    FAULT bit of Status_Flags from it.
+    if (!BACnetStack_SetPropertyEnabled(g_deviceInstance, OBJECT_TYPE_ANALOG_VALUE,
+                                        ANALOG_VALUE_INSTANCE, PROPERTY_IDENTIFIER_RELIABILITY, true)) {
+        printf("Error: Failed to enable Reliability on Analog Value 1 (Diamond).\n");
+        return false;
+    }
+
+    // 2) Create Notification Class 1 "Crimson" - it holds the recipient list and the
+    //    notification priority for each transition (to-offnormal / to-fault / to-normal).
+    if (!BACnetStack_AddNotificationClassObject(
+            g_deviceInstance, NOTIFICATION_CLASS_INSTANCE,
+            NC_PRIORITY_TO_OFFNORMAL, NC_PRIORITY_TO_FAULT, NC_PRIORITY_TO_NORMAL,
+            true /*toOffNormalAckRequired*/, false /*toFaultAck*/, true /*toNormalAck*/)) {
+        printf("Error: Failed to add Notification Class 1 (Crimson).\n");
+        return false;
+    }
+
+    // 3) Add a recipient to Crimson - WHERE the alarm notifications go. We address it
+    //    by ADDRESS (the form the stack can actually send to). The MAC is the
+    //    BACnet/IP recipient: four IP octets followed by the two-octet UDP port.
+    //    validDays 0x7F = every day; the time window 00:00:00 - 23:59:59 = always.
+    //
+    //    BACnet/IP only. On the other data links Notification Class 1 starts with
+    //    an EMPTY Recipient_List, and a management station writes one (it is
+    //    writable, below) - the address form of a recipient is the data link's own
+    //    MAC, and a broadcast recipient means something different on each.
+    if (g_options.dataLink == DataLink::IPv4) {
+        uint8_t recipientMac[6];
+        if (RECIPIENT_USE_BROADCAST) {
+            LocalBroadcastConnString(recipientMac);
+        } else {
+            memcpy(recipientMac, RECIPIENT_IP, 4);
+            recipientMac[4] = (uint8_t)(g_bacnetIpUdpPort >> 8);
+            recipientMac[5] = (uint8_t)(g_bacnetIpUdpPort & 0xFF);
+        }
+        const uint8_t validDaysAll = 0x7F;
+        if (!BACnetStack_AddRecipientToNotificationClass(
+                g_deviceInstance, NOTIFICATION_CLASS_INSTANCE,
+                validDaysAll,
+                0, 0, 0, 0,         // from 00:00:00.00
+                23, 59, 59, 99,     // to   23:59:59.99
+                RECIPIENT_PROCESS_IDENTIFIER,
+                false,              // issue UNCONFIRMED notifications (works to a broadcast)
+                true, true, true,   // notify on to-offnormal, to-fault, to-normal
+                false, 0,           // NOT using the device choice
+                true,               // use the ADDRESS choice
+                0,                  // network number 0 = this local network
+                recipientMac, sizeof(recipientMac))) {
+            printf("Error: could not seed the Notification Class recipient (Crimson).\n");
+            return false;
+        }
+    }  // BACnet/IP only
+
+    // 4) Turn on intrinsic event reporting for Diamond, routed through Crimson.
+    if (!BACnetStack_SetAlarmsAndEventsForObjectEnabled(
+            g_deviceInstance, OBJECT_TYPE_ANALOG_VALUE, ANALOG_VALUE_INSTANCE,
+            NOTIFICATION_CLASS_INSTANCE, NOTIFY_TYPE_ALARM,
+            true /*enableToOffNormal*/, false /*enableToFault*/, true /*enableToNormal*/,
+            true /*enableEventDetection*/,
+            true /*enabled - 6.x dropped this argument's default, so pass it explicitly*/)) {
+        printf("Error: could not enable alarms on Analog Value 1 (Diamond).\n");
+        return false;
+    }
+
+    // AE-CRL-B: make Crimson's Recipient_List WRITABLE so a management station can
+    // redirect it at run time (AE-CRL-B; 135-2024 12.21.28). The stack decodes and stores the written BACnetDestination list
+    // itself - this is a constructed, stack-generated property, so nothing here
+    // needs a Set callback. A device-instance recipient written this way is
+    // resolved the same DAB/Who-Is way as one seeded above (see the comment on
+    // RECIPIENT_PROCESS_IDENTIFIER).
+    if (!BACnetStack_SetPropertyWritable(g_deviceInstance, OBJECT_TYPE_NOTIFICATION_CLASS,
+                                         NOTIFICATION_CLASS_INSTANCE, PROPERTY_IDENTIFIER_RECIPIENT_LIST, true)) {
+        printf("Error: could not make Notification Class 1 (Crimson) Recipient_List writable.\n");
+        return false;
+    }
+
+    // 5) Give Diamond an OutOfRange event algorithm: NORMAL while
+    //    LOW_LIMIT <= Present_Value <= HIGH_LIMIT, else OFFNORMAL. The deadband
+    //    is the hysteresis applied when returning to normal.
+    if (!BACnetStack_SetIntrinsicOutOfRangeAlgorithm(
+            g_deviceInstance, OBJECT_TYPE_ANALOG_VALUE, ANALOG_VALUE_INSTANCE,
+            ANALOG_VALUE_LOW_LIMIT, ANALOG_VALUE_HIGH_LIMIT, ANALOG_VALUE_DEADBAND,
+            true /*enableLowLimit*/, true /*enableHighLimit*/,
+            ANALOG_VALUE_TIME_DELAY, false, 0, true /*enable*/)) {
+        printf("Error: could not arm the OutOfRange algorithm on Diamond.\n");
+        return false;
+    }
+    return true;
+}
+
+// --- SCHED-E-B: Schedule 1 (Saffron) and Calendar 1 (Cream) -----------------
+static bool AddScheduleAndCalendar() {
+    // Saffron writes Chartreuse's (Analog Output 1) Present_Value at
+    // SCHEDULE_WRITE_PRIORITY whenever a Weekly_Schedule or Exception_Schedule
+    // entry is active; Schedule_Default applies the rest of the time.
+    if (!BACnetStack_AddObject(g_deviceInstance, OBJECT_TYPE_SCHEDULE, SCHEDULE_INSTANCE)) {
+        printf("Error: Failed to add Schedule 1 (Saffron).\n");
+        return false;
+    }
+    // Calendar 1 (Cream) is STACK-HELD: after BACnetStack_AddCalendarObject the
+    // stack stores Cream's Date_List, serves it on ReadProperty, and derives
+    // Present_Value itself (TRUE when the device's Local_Date matches any entry,
+    // re-checked every tick, with COV). No Present_Value / Date_List callback is
+    // needed - the stack answers first. (A Calendar added only with
+    // BACnetStack_AddObject is served by your callbacks.)
+    if (!BACnetStack_AddObject(g_deviceInstance, OBJECT_TYPE_CALENDAR, CALENDAR_INSTANCE)) {
+        printf("Error: Failed to add Calendar 1 (Cream).\n");
+        return false;
+    }
+    if (!BACnetStack_AddCalendarObject(g_deviceInstance, CALENDAR_INSTANCE)) {
+        printf("Error: Failed to make Calendar 1 (Cream) stack-held.\n");
+        return false;
+    }
+    // One Date_List entry: December 25 of EVERY year (year 0 = any year,
+    // weekday 255 = any day of the week). BACnetStack_AddCalendarDateRangeEntry
+    // and BACnetStack_AddCalendarWeekNDayEntry add the other two
+    // BACnetCalendarEntry forms (a date range; e.g. "4th Thursday of November").
+    if (!BACnetStack_AddCalendarDateEntry(g_deviceInstance, CALENDAR_INSTANCE,
+                                          0 /*any year*/, 12, 25, 255 /*any weekday*/)) {
+        printf("Error: Failed to add Cream's December 25 Date_List entry.\n");
+        return false;
+    }
+    // Let BACnet clients edit the holiday list (WriteProperty, AddListElement,
+    // RemoveListElement on Date_List). Read-only by default.
+    if (!BACnetStack_SetPropertyWritable(g_deviceInstance, OBJECT_TYPE_CALENDAR, CALENDAR_INSTANCE,
+                                         PROPERTY_IDENTIFIER_DATE_LIST, true)) {
+        printf("Error: Failed to make Cream's Date_List writable.\n");
+        return false;
+    }
+    if (!BACnetStack_AddScheduleObject(g_deviceInstance, SCHEDULE_INSTANCE)) {
+        printf("Error: Failed to create the stack-held schedule data for Saffron.\n");
+        return false;
+    }
+    // Reference 1: LOCAL - Analog Output 1 (Chartreuse) Present_Value, on this device.
+    if (!BACnetStack_AddScheduleObjectPropertyReference(
+            g_deviceInstance, SCHEDULE_INSTANCE,
+            g_deviceInstance, OBJECT_TYPE_ANALOG_OUTPUT, ANALOG_OUTPUT_INSTANCE,
+            PROPERTY_IDENTIFIER_PRESENT_VALUE, false, 0)) {
+        printf("Error: Failed to point Saffron at Analog Output 1 (Chartreuse).\n");
+        return false;
+    }
+    // Reference 2: REMOTE (SCHED-E-B) - a peer device's Analog Output 1
+    // Present_Value. Each AddScheduleObjectPropertyReference call APPENDS (no
+    // replace, no dedup - see the stack header's own doc comment), so Saffron now
+    // fans every transition out to BOTH Chartreuse and the remote target. Passing
+    // a refDeviceInstance other than this device's own adds that device to the
+    // stack's Device Address Binding table and starts background binding traffic
+    // for it - the remote write only succeeds once that device has been
+    // discovered (it answers Who-Is with I-Am), which is why this demo needs a
+    // running peer instance (tests/bc_setup.py plays one) rather than working
+    // standalone. See README "Verify".
+    if (!BACnetStack_AddScheduleObjectPropertyReference(
+            g_deviceInstance, SCHEDULE_INSTANCE,
+            REMOTE_DEVICE_INSTANCE, OBJECT_TYPE_ANALOG_OUTPUT, REMOTE_ANALOG_OUTPUT_INSTANCE,
+            PROPERTY_IDENTIFIER_PRESENT_VALUE, false, 0)) {
+        printf("Error: Failed to point Saffron at the remote peer's Analog Output 1 (SCHED-E-B).\n");
+        return false;
+    }
+    if (!BACnetStack_SetSchedulePriorityForWriting(g_deviceInstance, SCHEDULE_INSTANCE, SCHEDULE_WRITE_PRIORITY)) {
+        printf("Error: Failed to set Saffron's Priority_For_Writing.\n");
+        return false;
+    }
+    if (!BACnetStack_SetScheduleDefault(g_deviceInstance, SCHEDULE_INSTANCE,
+                                        4 /*Real*/, 0, SCHEDULE_DEFAULT_VALUE)) {
+        printf("Error: Failed to set Saffron's Schedule_Default.\n");
+        return false;
+    }
+    // Effective for the current calendar year - a wide, obviously-safe window for
+    // a demo device; a real deployment would set the actual commissioning period.
+    if (!BACnetStack_SetScheduleEffectivePeriod(g_deviceInstance, SCHEDULE_INSTANCE,
+                                                0, 1, 1, 0, 12, 31)) {
+        printf("Error: Failed to set Saffron's Effective_Period.\n");
+        return false;
+    }
+    // One weekly transition: every Monday at 08:00, Chartreuse moves to the demo
+    // value. (Weekly_Schedule day order is 0=Monday..6=Sunday - see
+    // BACnetStack_AddScheduleWeeklyTimeValue's doc comment - NOT C's tm_wday.)
+    if (!BACnetStack_AddScheduleWeeklyTimeValue(g_deviceInstance, SCHEDULE_INSTANCE,
+                                                0 /*Monday*/, 8, 0, 0, 0,
+                                                4 /*Real*/, 0, SCHEDULE_DEMO_VALUE)) {
+        printf("Error: Failed to add Saffron's weekly Monday 08:00 transition.\n");
+        return false;
+    }
+    // One exception: a CALENDAR REFERENCE to Cream. On every date in Cream's
+    // Date_List (December 25, plus anything a client adds), the exception's
+    // time-value applies from 00:00 and overrides the weekly schedule. The
+    // Calendar must be stack-held (above) for a reference to ever match.
+    // (BACnetStack_AddScheduleExceptionEventWithCalendarEntry is the inline
+    // alternative: the date lives in the Schedule itself, not in a Calendar.)
+    uint32_t exceptionIndex = 0;
+    if (!BACnetStack_AddScheduleExceptionEventWithCalendarReference(
+            g_deviceInstance, SCHEDULE_INSTANCE, CALENDAR_INSTANCE,
+            1 /*eventPriority: highest*/, &exceptionIndex)) {
+        printf("Error: Failed to add Saffron's Calendar 1 (Cream) exception event.\n");
+        return false;
+    }
+    if (!BACnetStack_AddScheduleExceptionTimeValue(g_deviceInstance, SCHEDULE_INSTANCE,
+                                                   exceptionIndex, 0, 0, 0, 0,
+                                                   4 /*Real*/, 0, SCHEDULE_EXCEPTION_VALUE)) {
+        printf("Error: Failed to add Saffron's Cream exception time-value.\n");
+        return false;
+    }
+    return true;
+}
+
+// --- DM-BR-B: File 1 (Ivory) - backup/restore payload carrier ---------------
+static bool AddBackupFile() {
+    if (!BACnetStack_AddFileObject(g_deviceInstance, FILE_INSTANCE, true /*isWritable*/,
+                                   true /*isConfigurationFile*/, (uint8_t)FILE_ACCESS_METHOD_STREAM)) {
+        printf("Error: Failed to add File 1 (Ivory).\n");
+        return false;
+    }
+    if (!BACnetStack_SetPropertyWritable(g_deviceInstance, OBJECT_TYPE_FILE, FILE_INSTANCE,
+                                         PROPERTY_IDENTIFIER_ARCHIVE, true)) {
+        printf("Error: Failed to make Archive writable on File 1 (Ivory).\n");
+        return false;
+    }
+    if (!BACnetStack_SetBackupAndRestoreEnabled(g_deviceInstance, 5 /*backupPreparationTime*/,
+                                                5 /*restorePreparationTime*/, 5 /*restoreCompletionTime*/,
+                                                120 /*backupFailureTimeout*/, true)) {
+        printf("Error: could not enable Backup and Restore (DM-BR-B).\n");
+        return false;
+    }
+    // Modification_Date starts at the object's creation (135-2024 cl. 12.13.7).
+    FileModified();
+    return true;
+}
+
+// --- T-VMT-I-B / T-ATR-B: Trend Log 1 (Lilac) and Trend Log Multiple 1 (Magenta)
+// https://bacnetstack.com/documentation/using-the-stack/cov-alarms-trends/
+static bool AddTrendLogs() {
+    // AddTrendLogObject creates the object itself (no separate AddObject call,
+    // unlike Schedule/Calendar). isLoggedObjectInRemoteDevice MUST be false - the
+    // stack does not implement remote-object trend logging (see the header's own
+    // doc comment); this example only logs local points, matching the profile's
+    // requirement.
+    if (!BACnetStack_AddTrendLogObject(g_deviceInstance, TREND_LOG_INSTANCE,
+                                       OBJECT_TYPE_ANALOG_INPUT, ANALOG_INPUT_INSTANCE,
+                                       PROPERTY_IDENTIFIER_PRESENT_VALUE, false, 0,
+                                       TREND_LOG_MAX_BUFFER_SIZE, false, 0)) {
+        printf("Error: Failed to add Trend Log 1 (Lilac).\n");
+        return false;
+    }
+    // Bound the logging window (T-ATR-B) BEFORE enabling polled logging: active
+    // from now through 10 minutes from now. In the other order Record_Count
+    // never increments.
+    //
+    // Build the window from the clock the stack compares it against. The shared
+    // helper's GetSystemTime returns the host clock, and this example serves no
+    // Device UTC_Offset, so the stack's "now" is UTC: use gmtime, not localtime.
+    // A local-time window is offset from it on any host not in UTC, and west of
+    // UTC its Stop_Time is already past, so nothing is ever logged.
+    {
+        time_t nowSeconds = time(NULL);
+        struct tm nowTmBuf;
+        struct tm stopTmBuf;
+        time_t stopSeconds = nowSeconds + 600; // 10 minutes
+#if defined(_WIN32)
+        gmtime_s(&nowTmBuf, &nowSeconds);
+        gmtime_s(&stopTmBuf, &stopSeconds);
+#else
+        gmtime_r(&nowSeconds, &nowTmBuf);
+        gmtime_r(&stopSeconds, &stopTmBuf);
+#endif
+        if (!BACnetStack_SetTrendLogStartStopTime(
+                g_deviceInstance, OBJECT_TYPE_TREND_LOG, TREND_LOG_INSTANCE,
+                (uint8_t)nowTmBuf.tm_hour, (uint8_t)nowTmBuf.tm_min, (uint8_t)nowTmBuf.tm_sec, 0,
+                (uint8_t)nowTmBuf.tm_year, (uint8_t)(nowTmBuf.tm_mon + 1), (uint8_t)nowTmBuf.tm_mday, 255,
+                (uint8_t)stopTmBuf.tm_hour, (uint8_t)stopTmBuf.tm_min, (uint8_t)stopTmBuf.tm_sec, 0,
+                (uint8_t)stopTmBuf.tm_year, (uint8_t)(stopTmBuf.tm_mon + 1), (uint8_t)stopTmBuf.tm_mday, 255)) {
+            printf("Error: Failed to set Lilac's Start_Time/Stop_Time window.\n");
+            return false;
+        }
+    }
+    if (!BACnetStack_SetTrendLogTypeToPolled(g_deviceInstance, OBJECT_TYPE_TREND_LOG, TREND_LOG_INSTANCE,
+                                             true /*enable*/, false /*stopWhenFull*/,
+                                             TREND_LOG_POLL_INTERVAL_HUNDREDTHS)) {
+        printf("Error: Failed to set Lilac to polled logging.\n");
+        return false;
+    }
+    // T-ATR-B is AUTOMATED trend retrieval: the device must TELL a client that the
+    // buffer has new records (135-2024 K.4.5), not only answer ReadRange. Lilac
+    // reports intrinsically with the BUFFER_READY algorithm (cl. 13.3.7) through
+    // Notification Class 1 (Crimson), as an EVENT: every
+    // TREND_LOG_NOTIFICATION_THRESHOLD new records it sends an EventNotification
+    // carrying Buffer_Property, Previous_Notification and Current_Notification, so
+    // a client can fetch just the new records with ReadRange. Adds Event_State,
+    // Notification_Class, Event_Enable, Notify_Type, Notification_Threshold,
+    // Records_Since_Notification, Last_Notify_Record and the other reporting
+    // properties to Lilac. BUFFER_READY notifies without changing Event_State
+    // (it stays NORMAL), so it is reported on the TO-NORMAL transition bit.
+    if (!BACnetStack_SetAlarmsAndEventsForObjectEnabled(
+            g_deviceInstance, OBJECT_TYPE_TREND_LOG, TREND_LOG_INSTANCE,
+            NOTIFICATION_CLASS_INSTANCE, NOTIFY_TYPE_EVENT,
+            true /*enableToOffNormal*/, false /*enableToFault*/, true /*enableToNormal*/,
+            true /*enableEventDetection*/, true /*enabled*/)) {
+        printf("Error: could not enable event reporting on Trend Log 1 (Lilac).\n");
+        return false;
+    }
+    if (!BACnetStack_SetIntrinsicBufferReadyAlgorithm(g_deviceInstance, OBJECT_TYPE_TREND_LOG, TREND_LOG_INSTANCE,
+                                                      TREND_LOG_NOTIFICATION_THRESHOLD, 0 /*no time delay, cl. 13.3.7*/,
+                                                      true /*enable*/)) {
+        printf("Error: could not arm the BUFFER_READY algorithm on Lilac.\n");
+        return false;
+    }
+
+    // --- T-VMT-I-B / T-ATR-B: Trend Log Multiple 1 (Magenta) - polls several points ---
+    if (!BACnetStack_AddTrendLogMultipleObject(g_deviceInstance, TREND_LOG_MULTIPLE_INSTANCE,
+                                               TREND_LOG_MULTIPLE_MAX_BUFFER_SIZE)) {
+        printf("Error: Failed to add Trend Log Multiple 1 (Magenta).\n");
+        return false;
+    }
+    if (!BACnetStack_AddLoggedObjectToTrendLogMultiple(
+            g_deviceInstance, TREND_LOG_MULTIPLE_INSTANCE,
+            OBJECT_TYPE_ANALOG_INPUT, ANALOG_INPUT_INSTANCE, PROPERTY_IDENTIFIER_PRESENT_VALUE,
+            false, 0, false, 0)) {
+        printf("Error: Failed to point Magenta at Bronze.\n");
+        return false;
+    }
+    if (!BACnetStack_AddLoggedObjectToTrendLogMultiple(
+            g_deviceInstance, TREND_LOG_MULTIPLE_INSTANCE,
+            OBJECT_TYPE_ANALOG_VALUE, ANALOG_VALUE_INSTANCE, PROPERTY_IDENTIFIER_PRESENT_VALUE,
+            false, 0, false, 0)) {
+        printf("Error: Failed to point Magenta at Diamond.\n");
+        return false;
+    }
+    if (!BACnetStack_AddLoggedObjectToTrendLogMultiple(
+            g_deviceInstance, TREND_LOG_MULTIPLE_INSTANCE,
+            OBJECT_TYPE_ANALOG_OUTPUT, ANALOG_OUTPUT_INSTANCE, PROPERTY_IDENTIFIER_PRESENT_VALUE,
+            false, 0, false, 0)) {
+        printf("Error: Failed to point Magenta at Chartreuse.\n");
+        return false;
+    }
+    if (!BACnetStack_SetTrendLogTypeToPolled(g_deviceInstance, OBJECT_TYPE_TREND_LOG_MULTIPLE, TREND_LOG_MULTIPLE_INSTANCE,
+                                             true /*enable*/, false /*stopWhenFull*/,
+                                             TREND_LOG_POLL_INTERVAL_HUNDREDTHS)) {
+        printf("Error: Failed to set Magenta to polled logging.\n");
+        return false;
+    }
+    return true;
+}
+
+// --- Announce the device, and the data link's own work ----------------------
+// Who-Is is answered automatically. The spec also requires a device to
+// announce itself on start-up, so broadcast an unsolicited I-Am (to the
+// Network Port's own network). A B-BC must also be able to DISCOVER other
+// devices (DM-DDB-A), so broadcast a Who-Is too - every device that hears it
+// answers with its I-Am.
+//
+// At once on BACnet/IP and BACnet/IPv6. LATER on the other two, which have no
+// wire to send on yet:
+//   MS/TP     - the engine starts on the first BACnetStack_Tick(), and a
+//               station may only send while it holds the token. Sent once it
+//               has joined the token ring (or after MSTP_ANNOUNCE_TIMEOUT).
+//   BACnet/SC - every message goes through the hub. Sent once the hub
+//               connection is up (and again after a reconnect).
+static bool g_announcementPending = true;
+static std::chrono::steady_clock::time_point g_startTime;
+static const uint32_t MSTP_ANNOUNCE_TIMEOUT_MILLISECONDS = 10000;
+static const uint32_t MSTP_STATUS_INTERVAL_MILLISECONDS = 10000;
+static std::chrono::steady_clock::time_point g_lastMstpStatus;
+static const uint32_t MSTP_TOKEN_RING_SNAPSHOT_MILLISECONDS = 60000;
+static bool g_wasInTokenRing = false;
+static bool g_tokenRingSnapshotPending = false;
+static std::chrono::steady_clock::time_point g_joinedTokenRingTime;
+
+static void AnnounceDevice() {
+    g_startTime = std::chrono::steady_clock::now();
+    g_lastMstpStatus = g_startTime;
+    g_joinedTokenRingTime = g_startTime;
+    if (IsIpDataLink()) {
+        SendIAmBroadcast();
+        SendWhoIsBroadcast();
+        g_announcementPending = false;
+    }
+}
+
+// Run once per pass of the main loop: the MS/TP engine and its start-up
+// announcement, or the BACnet/SC hub connection.
+static void ServiceDataLink() {
+    if (g_options.dataLink == DataLink::MSTP) {
+        // Run the MS/TP engine. It must run at least every few milliseconds -
+        // the token, and every reply, is timed. This loop sleeps 1 ms a pass.
+        MstpDataLink::Loop(MSTP_NETWORK_PORT_INSTANCE);
+        const bool inTokenRing = MstpDataLink::IsInTokenRing(MSTP_NETWORK_PORT_INSTANCE);
+        if (g_announcementPending &&
+            (inTokenRing || MillisecondsSince(g_startTime) > MSTP_ANNOUNCE_TIMEOUT_MILLISECONDS)) {
+            printf("MS/TP: %s - sending the start-up I-Am and Who-Is.\n",
+                   inTokenRing ? "in the token ring" : "no token ring yet");
+            SendIAmBroadcast();
+            SendWhoIsBroadcast();
+            g_announcementPending = false;
+        }
+        // Joining or leaving the token ring is worth a line with the
+        // counters - and so is one more look a minute after joining, which
+        // shows the token keeps coming round (frames sent and heard climb).
+        if (inTokenRing != g_wasInTokenRing) {
+            g_wasInTokenRing = inTokenRing;
+            printf("MS/TP: %s the token ring.\n", inTokenRing ? "joined" : "LEFT");
+            MstpDataLink::PrintCounters(MSTP_NETWORK_PORT_INSTANCE);
+            if (inTokenRing) {
+                g_joinedTokenRingTime = std::chrono::steady_clock::now();
+                g_tokenRingSnapshotPending = true;
+            }
+        }
+        if (inTokenRing && g_tokenRingSnapshotPending &&
+            MillisecondsSince(g_joinedTokenRingTime) > MSTP_TOKEN_RING_SNAPSHOT_MILLISECONDS) {
+            g_tokenRingSnapshotPending = false;
+            printf("MS/TP: one minute in the token ring:\n");
+            MstpDataLink::PrintCounters(MSTP_NETWORK_PORT_INSTANCE);
+        }
+        // While the station has not found the token ring, say what the
+        // engine sees, so a wrong baud rate or wiring is easy to spot.
+        if (!inTokenRing && MillisecondsSince(g_lastMstpStatus) > MSTP_STATUS_INTERVAL_MILLISECONDS) {
+            g_lastMstpStatus = std::chrono::steady_clock::now();
+            printf("MS/TP: not in a token ring yet:\n");
+            MstpDataLink::PrintCounters(MSTP_NETWORK_PORT_INSTANCE);
+        }
+    }
+#ifdef BBC_WITH_SC
+    if (g_options.dataLink == DataLink::SC) {
+        // Move WebSocket frames, and tell the stack about connection changes.
+        ScNode::Service();
+        if (ScNode::TakeHubConnectedEvent()) {
+            printf("BACnet/SC: connected to the hub %s - sending I-Am and Who-Is.\n",
+                   ScNode::ConnectedHubUri().c_str());
+            SendIAmBroadcast();
+            SendWhoIsBroadcast();
+            g_announcementPending = false;
+        }
+    }
+#endif
+}
+
+// --- Deferred restart (DM-RD-B) ---------------------------------------------
+static void RestartIfDue() {
+    // ReinitializeDevice only ARMED the restart; the SimpleACK has now had a
+    // full second of ticks to reach the wire, so it is safe to act.
+    //
+    // A real device calls its platform reset here (reboot / watchdog / a
+    // longjmp back to power-on init) and never returns from this block. This
+    // example has no hardware to reset, so it demonstrates the equivalent
+    // in-process work honestly rather than pretending:
+    //
+    //   COLDSTART - the full power-on path: every object returns to its
+    //               start-up value, all commanded priorities are relinquished,
+    //               and the device re-announces itself with an I-Am (which is
+    //               what a client watches for to know the restart finished).
+    //   WARMSTART - re-initialize communications but keep the process state a
+    //               reboot would have preserved; the outputs a controls
+    //               engineer commanded stay commanded. Still re-announces.
+    //
+    // A real device would also record Last_Restart_Reason and
+    // Time_Of_Device_Restart at this point.
+    CASExampleHelper::RestartKind restartKind;
+    if (CASExampleHelper::RestartDue(&restartKind)) {
+        if (restartKind == CASExampleHelper::RestartKind::Cold) {
+            printf("Restart: COLDSTART - restoring power-on state.\n");
+            g_analogInput1Value = 21.5f;
+            g_analogValue1Value = 50.0f;
+            const Commandable analogOutputAtPowerOn = { { false }, { 0 }, 20.0 };
+            const Commandable binaryOutputAtPowerOn = { { false }, { 0 }, 0.0 };
+            const Commandable multiStateOutputAtPowerOn = { { false }, { 0 }, 1.0 };
+            g_analogOutput = analogOutputAtPowerOn;
+            g_binaryOutput = binaryOutputAtPowerOn;
+            g_multiStateOutput = multiStateOutputAtPowerOn;
+        } else {
+            printf("Restart: WARMSTART - re-initializing, keeping commanded values.\n");
+        }
+        // Both kinds re-announce: a restarted device must issue an I-Am so
+        // clients that had it bound learn it is back (and re-bind if its
+        // address changed).
+        SendIAmBroadcast();
+        printf("Restart: complete. Device %u is back.\n", g_deviceInstance);
+    }
+}
+
+// --- Interactive keys --------------------------------------------------------
+// Returns false when the user asked to quit.
+static bool HandleKey() {
+    switch (CASExampleHelper::PollKey()) {
+        case CASExampleHelper::KeyCommand::Help:
+            CASExampleHelper::PrintHelp(APP_NAME, APP_VERSION);
+            break;
+        case CASExampleHelper::KeyCommand::Quit:
+            return false;
+        case CASExampleHelper::KeyCommand::ArrowUp:
+            g_analogInput1Value += 1.1f;
+            printf("Analog Input 1 (Bronze) = %.1f C\n", g_analogInput1Value);
+            break;
+        case CASExampleHelper::KeyCommand::ArrowDown:
+            g_analogInput1Value -= 1.1f;
+            printf("Analog Input 1 (Bronze) = %.1f C\n", g_analogInput1Value);
+            break;
+        case CASExampleHelper::KeyCommand::DemoAdvance: {
+            // Schedule demo ('s'): add a Weekly_Schedule transition for RIGHT NOW
+            // (today, current h:m:s) instead of waiting for the pre-seeded
+            // Monday 08:00 entry. The schedule engine evaluates Weekly_Schedule
+            // against the device clock (Local_Date / Local_Time) on every tick,
+            // so once this entry exists it is immediately the latest transition
+            // today and Chartreuse (Analog Output 1) moves to
+            // SCHEDULE_DEMO_VALUE at SCHEDULE_WRITE_PRIORITY on the next tick.
+            struct tm nowTm;
+            if (!GetCurrentLocalTm(&nowTm)) {
+                break;
+            }
+            // BACnetDailySchedule day order is 0=Monday..6=Sunday; tm_wday is
+            // 0=Sunday..6=Saturday, so shift it.
+            const uint8_t dayOffset = (uint8_t)((nowTm.tm_wday + 6) % 7);
+            if (BACnetStack_AddScheduleWeeklyTimeValue(
+                    g_deviceInstance, SCHEDULE_INSTANCE, dayOffset,
+                    (uint8_t)nowTm.tm_hour, (uint8_t)nowTm.tm_min, (uint8_t)nowTm.tm_sec, 0,
+                    4 /*Real*/, 0, SCHEDULE_DEMO_VALUE)) {
+                printf("Schedule 1 (Saffron): added a Weekly_Schedule entry for right now "
+                       "(%02u:%02u:%02u) -> Analog Output 1 (Chartreuse) moves to %.1f at "
+                       "priority %u on the next tick.\n",
+                       nowTm.tm_hour, nowTm.tm_min, nowTm.tm_sec,
+                       SCHEDULE_DEMO_VALUE, SCHEDULE_WRITE_PRIORITY);
+            } else {
+                printf("Error: could not add the demo Weekly_Schedule entry.\n");
+            }
+            break;
+        }
+        case CASExampleHelper::KeyCommand::Metrics:
+            // 'm': the MS/TP engine's counters (frames, tokens, errors).
+            if (g_options.dataLink == DataLink::MSTP) {
+                MstpDataLink::PrintCounters(MSTP_NETWORK_PORT_INSTANCE);
+            } else {
+                printf("'m' shows the MS/TP counters (--datalink mstp).\n");
+            }
+            break;
+        case CASExampleHelper::KeyCommand::None:
+        default:
+            break;
+    }
+    return true;
+}
+
+// -----------------------------------------------------------------------------
+// 11. main(): load the stack, create the device and its objects, then run it
 // -----------------------------------------------------------------------------
 int main(int argc, char** argv) {
     // Show printf output immediately, even when stdout is piped to a file.
@@ -2807,11 +3699,8 @@ int main(int argc, char** argv) {
         return 1;
     }
 
-    // g_firmwareRevision (Device object property 44) - see its own doc comment
-    // above for why this is the STACK's version, not this example's own
-    // (that's Application_Software_Version/APP_VERSION instead). Must happen
-    // after LoadBACnetFunctions() (these getters ARE some of the functions it
-    // loads) and before the Device object is ever readable.
+    // Firmware_Revision is the stack's version (Application_Software_Version is
+    // APP_VERSION). Set it after LoadBACnetFunctions(), which loads these getters.
     {
         char buf[32];
         snprintf(buf, sizeof(buf), "%u.%u.%u.%u",
@@ -2860,739 +3749,36 @@ int main(int argc, char** argv) {
     }
 #endif
 
-    // --- Open the data link ------------------------------------------------
-    // Only the chosen data link is opened. This example owns each one itself:
-    // its own UDP socket for BACnet/IP and BACnet/IPv6 (rather than calling
-    // CASExampleHelper::SetupUDP(), so its receive callback can see the peer's
-    // answers to its reads - section 2e), the serial port for MS/TP, and the
-    // hub connection for BACnet/SC.
-    g_bacnetIpUdpPort = g_options.udpPort;
-    if (g_options.dataLink == DataLink::IPv4) {
-        if (!g_udp.Connect(g_options.udpPort)) {
-            printf("Error: Failed to bind UDP port %u.\n", (unsigned)g_options.udpPort);
-            return 1;
-        }
-        printf("FYI: Listening for BACnet/IP on UDP port %u (Network Port %u).\n",
-               (unsigned)g_options.udpPort, NETWORK_PORT_INSTANCE);
-        // Capture the BACnet/IP addressing the Network Port object will report.
-        if (!CASExampleHelper::GetLocalIPv4(g_ipAddress, g_ipSubnetMask)) {
-            printf("FYI: could not read a local IPv4 address; Network Port IP_Address "
-                   "will report 0.0.0.0.\n");
-        }
+    // --- Open the data link, register the callbacks ---------------------------
+    if (!OpenDataLink()) {
+        return 1;
     }
-    if (g_options.dataLink == DataLink::IPv6) {
-        // --interface <n>: join the multicast group on one interface only (0 = every
-        // IPv6 interface that is up).
-        if (!g_udp6.Connect(g_options.udpPort, g_options.ipv6InterfaceIndex)) {
-            printf("Error: Failed to bind UDP port %u over IPv6.\n", (unsigned)g_options.udpPort);
-            return 1;
-        }
-        printf("FYI: Listening for BACnet/IPv6 on UDP port %u (Network Port %u); joined the multicast group "
-               "FF02::BAC0 on %u interface(s).\n",
-               (unsigned)g_options.udpPort, IPV6_NETWORK_PORT_INSTANCE, (unsigned)g_udp6.GetJoinedInterfaceCount());
-        // The IPv6 Network Port reports the host's address, prefix length and
-        // default gateway (section 1b).
-        if (GetLocalIPv6Address(g_options.ipv6InterfaceIndex, &g_ipv6Address)) {
-            char addressText[64];
-            printf("FYI: IPv6 address %s/%u (Network Port %u IPv6_Address)\n",
-                   FormatIPv6Address(g_ipv6Address.address, addressText, sizeof(addressText)),
-                   (unsigned)g_ipv6Address.prefixLength, IPV6_NETWORK_PORT_INSTANCE);
-        } else {
-            printf("FYI: could not read a local IPv6 address; Network Port IPv6_Address will report ::.\n");
-        }
-    }
-    if (g_options.dataLink == DataLink::IPv6 && g_ipv6Address.linkSpeedBitsPerSecond > 0.0) {
-        // The speed of the interface the IPv6 address came from (Windows).
-        g_linkSpeedBitsPerSecond = (float)g_ipv6Address.linkSpeedBitsPerSecond;
-    } else if (g_options.dataLink == DataLink::IPv4 || g_options.dataLink == DataLink::IPv6) {
-        // On POSIX the IPv6 port falls back to this too: the IPv4 helper's
-        // primary interface, which may not be the IPv6 one.
-        double linkSpeedBitsPerSecond = 0.0;
-        if (CASExampleHelper::GetLocalLinkSpeedBitsPerSecond(&linkSpeedBitsPerSecond)) {
-            g_linkSpeedBitsPerSecond = (float)linkSpeedBitsPerSecond;
-        } else {
-            printf("FYI: could not determine the local link speed; Network Port "
-                   "Link_Speed will report 0.0 (indeterminable).\n");
-        }
-    }
-    if (g_options.dataLink == DataLink::MSTP) {
-        if (!MstpDataLink::Open(g_options.mstpPortName.c_str(), g_options.mstpBaudRate)) {
-            return 1;  // the reason has been printed
-        }
-        printf("FYI: MS/TP on %s at %u baud, MAC %u, Max_Master %u, Max_Info_Frames %u (Network Port %u).\n",
-               g_options.mstpPortName.c_str(), g_options.mstpBaudRate, (unsigned)g_options.mstpMacAddress,
-               (unsigned)g_options.mstpMaxMaster, (unsigned)g_options.mstpMaxInfoFrames,
-               MSTP_NETWORK_PORT_INSTANCE);
-#if defined(_WIN32)
-        // MS/TP's timers are a few milliseconds long, and the main loop sleeps
-        // 1 ms per pass. Windows' default timer tick is 15.6 ms, which would make
-        // that sleep 15 ms and the station miss its token. timeBeginPeriod(1)
-        // asks for a 1 ms tick for as long as the program runs.
-        timeBeginPeriod(1);
-#endif
-    }
-#ifdef BBC_WITH_SC
-    if (g_options.dataLink == DataLink::SC) {
-        // The certificates come first. Without an operational certificate there
-        // is nothing to connect with: the request zip has been made and how to go
-        // on has been printed.
-        if (!ScNode::PrepareCertificates(g_options.scCertificateDirectory, g_deviceInstance, g_deviceName)) {
-            return 1;
-        }
-    }
-#endif
+    RegisterCallbacks();
 
-    // --- Register callbacks -------------------------------------------------
-    // The time callback is shared boilerplate (RegisterCommonCallbacks also
-    // registers the helper's transport callbacks; the two calls after it replace
-    // those with this example's own, which name the active data link's Network
-    // Port - the stack identifies a link by its Network Port INSTANCE).
-    CASExampleHelper::RegisterCommonCallbacks();
-    BACnetStack_RegisterCallbackReceiveMessageForPort(CallbackReceiveMessage);
-    BACnetStack_RegisterCallbackSendMessageForPort(CallbackSendMessage);
-    // DS-RP-A / DS-RPM-A: learn the peer's address from its I-Am (section 2e).
-    BACnetStack_RegisterHookIAm(HookIAm);
-    // The property callbacks are specific to this example.
-    BACnetStack_RegisterCallbackGetPropertyReal(GetPropertyReal);
-    BACnetStack_RegisterCallbackGetPropertyEnumerated(GetPropertyEnumerated);
-    BACnetStack_RegisterCallbackGetPropertyUnsignedInteger(GetPropertyUnsignedInteger);
-    BACnetStack_RegisterCallbackGetPropertyCharacterString(GetPropertyCharString);
-    BACnetStack_RegisterCallbackGetPropertyBool(GetPropertyBool);
-    BACnetStack_RegisterCallbackGetPropertyOctetString(GetPropertyOctetString);
-    BACnetStack_RegisterCallbackGetPropertyTime(GetPropertyTime);
-    BACnetStack_RegisterCallbackGetPropertyDate(GetPropertyDate);
-    // The "set" callbacks accept WriteProperty (DS-WP-B) to the commandable
-    // outputs. One callback per written data type, plus the NULL callback that
-    // relinquishes a priority slot.
-    BACnetStack_RegisterCallbackSetPropertyReal(SetPropertyReal);
-    BACnetStack_RegisterCallbackSetPropertyEnumerated(SetPropertyEnumerated);
-    BACnetStack_RegisterCallbackSetPropertyUnsignedInteger(SetPropertyUnsignedInteger);
-    BACnetStack_RegisterCallbackSetPropertyNull(SetPropertyNull);
-    BACnetStack_RegisterCallbackSetPropertyBool(SetPropertyBool);
-    // Device-management callbacks (B-ASC + the B-AAC additions).
-    BACnetStack_RegisterCallbackDeviceCommunicationControl(DeviceCommunicationControl); // DM-DCC-B
-    BACnetStack_RegisterCallbackReinitializeDevice(ReinitializeDevice);                 // DM-RD-B + DM-BR-B
-    BACnetStack_RegisterCallbackSetSystemTime(SetSystemTime);              // DM-TS-B / DM-UTC-B
-    BACnetStack_RegisterCallbackAcknowledgeAlarm(AcknowledgeAlarm);                     // AE-ACK-B
-    // DM-BR-B: File I/O + backup/restore lifecycle (all five required together).
-    BACnetStack_RegisterCallbackReadFile(ReadFile);
-    BACnetStack_RegisterCallbackWriteFile(WriteFile);
-    BACnetStack_RegisterCallbackPrepareBackup(PrepareBackup);
-    BACnetStack_RegisterCallbackCompleteBackup(CompleteBackup);
-    BACnetStack_RegisterCallbackPrepareRestore(PrepareRestore);
-    BACnetStack_RegisterCallbackCompleteRestore(CompleteRestore);
-    // The Network Port Command property (DISCARD_CHANGES, and GENERATE_CSR_FILE
-    // on the BACnet/SC port).
-    BACnetStack_RegisterCallbackNetworkPortCommand(NetworkPortCommand);
-    // MS/TP: the engine's byte callbacks. From the first BACnetStack_Tick() after
-    // the MS/TP Network Port exists, the stack runs the token ring itself.
-    if (g_options.dataLink == DataLink::MSTP) {
-        MstpDataLink::RegisterCallbacks();
-    }
-
-    // --- Create the device --------------------------------------------------
+    // --- Create the device and enable its services ---------------------------
     if (!BACnetStack_AddDevice(g_deviceInstance)) {
         printf("Error: Failed to add the Device %u.\n", g_deviceInstance);
         return 1;
     }
-
-    // Enable the services a B-BC must execute. We set each one explicitly so the
-    // profile requirements are obvious. (We deliberately do NOT enable SubscribeCOV -
-    // DS-COV-B is not required by B-BC.)
-    const struct { uint32_t service; const char* name; } services[] = {
-        { SERVICE_READ_PROPERTY,                 "ReadProperty (DS-RP-B)" },
-        { SERVICE_READ_PROPERTY_MULTIPLE,        "ReadPropertyMultiple (DS-RPM-B)" },
-        { SERVICE_WRITE_PROPERTY,                "WriteProperty (DS-WP-B)" },
-        { SERVICE_WRITE_PROPERTY_MULTIPLE,       "WritePropertyMultiple (DS-WPM-B)" },
-        { SERVICE_DEVICE_COMMUNICATION_CONTROL,  "DeviceCommunicationControl (DM-DCC-B)" },
-        { SERVICE_REINITIALIZE_DEVICE,           "ReinitializeDevice (DM-RD-B / DM-BR-B)" },
-        { SERVICE_TIME_SYNCHRONIZATION,          "TimeSynchronization (DM-TS-B)" },
-        { SERVICE_UTC_TIME_SYNCHRONIZATION,      "UTCTimeSynchronization (DM-UTC-B)" },
-        { SERVICE_ACKNOWLEDGE_ALARM,             "AcknowledgeAlarm (AE-ACK-B)" },
-        { SERVICE_GET_EVENT_INFORMATION,         "GetEventInformation (AE-INFO-B)" },
-        { SERVICE_CONFIRMED_EVENT_NOTIFICATION,  "ConfirmedEventNotification (AE-N-I-B)" },
-        { SERVICE_UNCONFIRMED_EVENT_NOTIFICATION,"UnconfirmedEventNotification (AE-N-I-B)" },
-        { SERVICE_ATOMIC_READ_FILE,              "AtomicReadFile (DM-BR-B)" },
-        { SERVICE_ATOMIC_WRITE_FILE,             "AtomicWriteFile (DM-BR-B)" },
-        { SERVICE_READ_RANGE,                    "ReadRange (T-ATR-B)" },
-    };
-    for (size_t i = 0; i < sizeof(services) / sizeof(services[0]); ++i) {
-        if (!BACnetStack_SetServiceEnabled(g_deviceInstance, services[i].service, true)) {
-            printf("Error: Failed to enable the %s service.\n", services[i].name);
-            return 1;
-        }
-    }
-
-    // Discovery: Who-Is/I-Am (DM-DDB-B) and Who-Has/I-Have (DM-DOB-B).
-    //
-    // These need enabling even though the device already ANSWERS them. The
-    // stack's service defaults are whoIs + whoHas + readProperty only
-    // (BACnetDBDevice.cpp) - iAm and iHave are left FALSE. Who-Is is answered and
-    // the start-up I-Am is sent regardless, because neither is gated on the bit;
-    // but Protocol_Services_Supported is emitted verbatim from that bitstring, so
-    // without these calls the device DOES I-Am and I-Have while telling every
-    // client it supports neither. The README claims DM-DDB-B and DM-DOB-B; this
-    // is what makes the claim true on the wire.
-    if (!BACnetStack_SetServiceEnabled(g_deviceInstance, SERVICE_WHO_IS, true) ||
-        !BACnetStack_SetServiceEnabled(g_deviceInstance, SERVICE_I_AM, true) ||
-        !BACnetStack_SetServiceEnabled(g_deviceInstance, SERVICE_WHO_HAS, true) ||
-        !BACnetStack_SetServiceEnabled(g_deviceInstance, SERVICE_I_HAVE, true)) {
-        printf("Error: Failed to enable the discovery services (Who-Is/I-Am, Who-Has/I-Have).\n");
-        return 1;
-    }
-    // --- Add the read-only sensor objects -----------------------------------
-    // Every stack setup call returns a bool; a real device should always check
-    // it, so this example does too.
-    if (!BACnetStack_AddObject(g_deviceInstance, OBJECT_TYPE_ANALOG_INPUT, ANALOG_INPUT_INSTANCE)) {
-        printf("Error: Failed to add Analog Input %u (Bronze).\n", ANALOG_INPUT_INSTANCE);
-        return 1;
-    }
-    if (!BACnetStack_AddObject(g_deviceInstance, OBJECT_TYPE_BINARY_INPUT, BINARY_INPUT_INSTANCE)) {
-        printf("Error: Failed to add Binary Input %u (Emerald).\n", BINARY_INPUT_INSTANCE);
-        return 1;
-    }
-    if (!BACnetStack_AddObject(g_deviceInstance, OBJECT_TYPE_MULTI_STATE_INPUT, MULTI_STATE_INPUT_INSTANCE)) {
-        printf("Error: Failed to add Multi-State Input %u (Hot Pink).\n", MULTI_STATE_INPUT_INSTANCE);
+    if (!EnableServices()) {
         return 1;
     }
 
-    // --- Add the commandable OUTPUT objects (the B-SA additions) -------------
-    // These accept WriteProperty. We make each one commandable below.
-    if (!BACnetStack_AddObject(g_deviceInstance, OBJECT_TYPE_ANALOG_OUTPUT, ANALOG_OUTPUT_INSTANCE)) {
-        printf("Error: Failed to add Analog Output %u (Chartreuse).\n", ANALOG_OUTPUT_INSTANCE);
-        return 1;
-    }
-    if (!BACnetStack_AddObject(g_deviceInstance, OBJECT_TYPE_BINARY_OUTPUT, BINARY_OUTPUT_INSTANCE)) {
-        printf("Error: Failed to add Binary Output %u (Fuchsia).\n", BINARY_OUTPUT_INSTANCE);
-        return 1;
-    }
-    if (!BACnetStack_AddObject(g_deviceInstance, OBJECT_TYPE_MULTI_STATE_OUTPUT, MULTI_STATE_OUTPUT_INSTANCE)) {
-        printf("Error: Failed to add Multi-State Output %u (Indigo).\n", MULTI_STATE_OUTPUT_INSTANCE);
-        return 1;
-    }
-
-    // --- Add the alarm-capable Analog Value (the B-AAC alarming addition) ----
-    if (!BACnetStack_AddObject(g_deviceInstance, OBJECT_TYPE_ANALOG_VALUE, ANALOG_VALUE_INSTANCE)) {
-        printf("Error: Failed to add Analog Value %u (Diamond).\n", ANALOG_VALUE_INSTANCE);
+    // --- Add the objects, then configure them (section 10, in this order) ----
+    if (!AddSensorObjects() ||
+        !AddOutputAndValueObjects() ||
+        !AddNetworkPort() ||
+        !EnableOptionalProperties() ||
+        !MakeOutputsCommandable() ||
+        !ConfigureAlarming() ||
+        !AddScheduleAndCalendar() ||
+        !AddBackupFile() ||
+        !AddTrendLogs()) {
         return 1;
     }
 
-    // --- Add the Network Port object ----------------------------------------
-    // Every BACnet device (Protocol_Revision 17+) must have at least one Network
-    // Port object describing the port it talks on. This one is the BACnet/IP
-    // application port; it is the lowest layer, so its reference port is "none".
-    // networkNumber 0 with quality "unknown" describes a local port that has not
-    // learned its network number - the right answer for a device that is not a
-    // router and has not been told one.
-    //
-    // ONE Network Port, the active data link's (section 1b). The stack serves its
-    // Network_Type-specific properties and asks the Get callbacks for the values
-    // only the application knows.
-    if (g_options.dataLink == DataLink::IPv4 &&
-        !BACnetStack_AddNetworkPortObject(
-            g_deviceInstance, NETWORK_PORT_INSTANCE,
-            NETWORK_PORT_NETWORK_TYPE_IPV4,
-            NETWORK_PORT_PROTOCOL_LEVEL_BACNET_APPLICATION,
-            0,  // networkNumber: not configured
-            NETWORK_NUMBER_QUALITY_UNKNOWN,
-            NETWORK_PORT_REFERENCE_PORT_NONE)) {
-        printf("Error: Failed to add Network Port 1 (Vermilion).\n");
-        return 1;
-    }
-    // BACnet/IPv6: IPv6_Address, IPv6_Prefix_Length, BACnet_IPv6_UDP_Port and
-    // IPv6_Default_Gateway come from the Get callbacks; MAC_Address (the 3-octet
-    // VMAC, from the device instance) and the multicast address from the stack.
-    if (g_options.dataLink == DataLink::IPv6 &&
-        !BACnetStack_AddNetworkPortObject(g_deviceInstance, IPV6_NETWORK_PORT_INSTANCE,
-                                          NETWORK_PORT_NETWORK_TYPE_IPV6,
-                                          NETWORK_PORT_PROTOCOL_LEVEL_BACNET_APPLICATION, 0,
-                                          NETWORK_NUMBER_QUALITY_UNKNOWN, NETWORK_PORT_REFERENCE_PORT_NONE)) {
-        printf("Error: Failed to add Network Port %u (Cerulean).\n", IPV6_NETWORK_PORT_INSTANCE);
-        return 1;
-    }
-    // MS/TP: MAC_Address, Max_Master, Max_Info_Frames and Link_Speed (the baud
-    // rate) come from the Get callbacks - and the MS/TP engine reads its own
-    // settings from them too.
-    if (g_options.dataLink == DataLink::MSTP &&
-        !BACnetStack_AddNetworkPortObject(g_deviceInstance, MSTP_NETWORK_PORT_INSTANCE,
-                                          NETWORK_PORT_NETWORK_TYPE_MSTP,
-                                          NETWORK_PORT_PROTOCOL_LEVEL_BACNET_APPLICATION, 0,
-                                          NETWORK_NUMBER_QUALITY_UNKNOWN, NETWORK_PORT_REFERENCE_PORT_NONE)) {
-        printf("Error: Failed to add Network Port %u (Amber).\n", MSTP_NETWORK_PORT_INSTANCE);
-        return 1;
-    }
-    // Link_Speed is OPTIONAL on the stack's BACnet/IPv6 and MS/TP Network Ports:
-    // without this a read answers unknown-property and the Get callback is never
-    // asked. (On MS/TP it is the baud rate; checked through an MS/TP router.)
-    if (g_options.dataLink == DataLink::IPv6 || g_options.dataLink == DataLink::MSTP) {
-        const uint32_t dataLinkPortInstance = ActiveNetworkPortInstance();
-        if (!BACnetStack_SetPropertyEnabled(g_deviceInstance, OBJECT_TYPE_NETWORK_PORT, dataLinkPortInstance,
-                                            PROPERTY_IDENTIFIER_LINK_SPEED, true)) {
-            printf("Error: Failed to enable Link_Speed on Network Port %u.\n", dataLinkPortInstance);
-            return 1;
-        }
-    }
-#ifdef BBC_WITH_SC
-    // BACnet/SC: the port, its hubs, its timers and its certificate Files 2-5 -
-    // sc/ScNode.cpp has the order the stack needs them in.
-    if (g_options.dataLink == DataLink::SC &&
-        !ScNode::AddNetworkPort(g_deviceInstance, SC_NETWORK_PORT_INSTANCE, g_options.scPrimaryHubUri,
-                                g_options.scFailoverHubUri)) {
-        return 1;  // the reason has been printed
-    }
-#endif
-
-    // --- Enable the OPTIONAL properties we choose to expose ------------------
-    // The stack automatically enables an object's REQUIRED properties when the
-    // object is added (AddObject / AddNetworkPortObject) - so Units, Polarity,
-    // Number_Of_States, Out_Of_Service, and the Network Port's BACnet/IP
-    // addressing (IP_Address, IP_Subnet_Mask, BACnet_IP_UDP_Port, ...) are
-    // already enabled; our Get* callbacks just supply their values. Only
-    // OPTIONAL properties need SetPropertyEnabled. State_Text is optional on a
-    // Multi-State Input, so we enable it here (and serve it in GetPropertyCharString).
-    //
-    // The Device's Description is optional too, and it is an easy one to get
-    // wrong: serving it from a Get callback is NOT enough. The stack checks
-    // IsPropertyEnabled BEFORE it ever reaches the callbacks, and for an optional
-    // property that check falls back to "is it required?" - which is false. So a
-    // Description branch in the callback without this enable is DEAD CODE, and
-    // the client reads back Error: unknown-property. (This example shipped
-    // exactly that bug; it was caught by a reviewer tracing the stack source, not
-    // by running it - a plausible-looking callback branch that never executes.)
-    if (!BACnetStack_SetPropertyEnabled(g_deviceInstance, OBJECT_TYPE_DEVICE,
-                                        g_deviceInstance, PROPERTY_IDENTIFIER_DESCRIPTION, true)) {
-        printf("Error: Failed to enable Description on the Device object.\n");
-        return 1;
-    }
-
-    if (!BACnetStack_SetPropertyEnabled(g_deviceInstance, OBJECT_TYPE_MULTI_STATE_INPUT,
-                                        MULTI_STATE_INPUT_INSTANCE, PROPERTY_IDENTIFIER_STATE_TEXT, true)) {
-        printf("Error: Failed to enable State_Text on Multi-State Input 1 (Hot Pink).\n");
-        return 1;
-    }
-
-    // --- Make the output objects commandable --------------------------------
-    // A commandable object's Present_Value is resolved from a 16-slot
-    // Priority_Array plus a Relinquish_Default: a WriteProperty sets a slot,
-    // writing NULL relinquishes it, and the highest-priority non-null slot (or
-    // Relinquish_Default) wins.
-    //
-    // WORTH KNOWING BEFORE YOU COPY THIS: for ANALOG/BINARY/MULTI-STATE OUTPUT
-    // the three calls below are effectively NO-OPS. They reproduce the
-    // stack's own defaults. Verified in the stack source:
-    //   - Present_Value on an Analog Output already defaults to required AND
-    //     writable (BACnetDBPropertyProfile.cpp: presentValue -> SetProperty(
-    //     true, true, Real)), and Priority_Array / Relinquish_Default default to
-    //     required - so AddObject already enabled all three; and
-    //   - IsPropertyCommandable() (BACnetBusinessLogic.cpp) returns true for
-    //     analogOutput / binaryOutput / multiStateOutput Present_Value
-    //     UNCONDITIONALLY - it consults no enable at all.
-    // Delete this loop and these objects still accept WriteProperty. Nothing
-    // here "flips the object into commandable mode"; the stack already did.
-    //
-    // So why keep it? Because it states the commandable contract in one visible
-    // place, and because it becomes LOAD-BEARING the moment you copy this pattern
-    // to an optionally-commandable type - Analog Value, Binary Value, Multi-State
-    // Value. There Priority_Array / Relinquish_Default default to OPTIONAL (not
-    // enabled), and IsPropertyCommandable() explicitly requires BOTH to be
-    // enabled before it will treat the object as commandable. Omit these calls on
-    // an Analog Value and it silently is not commandable.
-    //
-    // Carry the INSTANCE alongside the type rather than assuming instance 1. On
-    // these output types the distinction is benign (see above) - but it is fatal
-    // on a Value type, where the enable must land on the exact object you mean.
-    // Say what you mean, so the pattern stays correct when it is copied.
-    struct CommandableObject { uint16_t type; uint32_t instance; };
-    const CommandableObject outputs[] = {
-        { OBJECT_TYPE_ANALOG_OUTPUT,      ANALOG_OUTPUT_INSTANCE },
-        { OBJECT_TYPE_BINARY_OUTPUT,      BINARY_OUTPUT_INSTANCE },
-        { OBJECT_TYPE_MULTI_STATE_OUTPUT, MULTI_STATE_OUTPUT_INSTANCE },
-    };
-    for (size_t i = 0; i < sizeof(outputs) / sizeof(outputs[0]); ++i) {
-        if (!BACnetStack_SetPropertyEnabled(g_deviceInstance, outputs[i].type, outputs[i].instance,
-                                            PROPERTY_IDENTIFIER_PRIORITY_ARRAY, true) ||
-            !BACnetStack_SetPropertyEnabled(g_deviceInstance, outputs[i].type, outputs[i].instance,
-                                            PROPERTY_IDENTIFIER_RELINQUISH_DEFAULT, true) ||
-            !BACnetStack_SetPropertyWritable(g_deviceInstance, outputs[i].type, outputs[i].instance,
-                                             PROPERTY_IDENTIFIER_PRESENT_VALUE, true)) {
-            printf("Error: Failed to make object type %u instance %u commandable.\n",
-                   outputs[i].type, outputs[i].instance);
-            return 1;
-        }
-    }
-
-    // --- Configure intrinsic ALARMING (AE-N-I-B / AE-ACK-B / AE-INFO-B) ------
-    // 1) Analog Value 1 "Diamond" holds the humidity this controller reads from
-    //    the peer (section 2e), so its Present_Value stays READ-ONLY: the alarm
-    //    fires when the PEER's value crosses a limit (>90 or <10), not when a
-    //    client writes Diamond. Reliability is optional on an Analog Value; enable
-    //    it so Diamond can say when that reading is not to be trusted (the peer
-    //    went silent, or reports its own sensor faulty). The stack builds the
-    //    FAULT bit of Status_Flags from it.
-    if (!BACnetStack_SetPropertyEnabled(g_deviceInstance, OBJECT_TYPE_ANALOG_VALUE,
-                                        ANALOG_VALUE_INSTANCE, PROPERTY_IDENTIFIER_RELIABILITY, true)) {
-        printf("Error: Failed to enable Reliability on Analog Value 1 (Diamond).\n");
-        return 1;
-    }
-
-    // 2) Create Notification Class 1 "Crimson" - it holds the recipient list and the
-    //    notification priority for each transition (to-offnormal / to-fault / to-normal).
-    if (!BACnetStack_AddNotificationClassObject(
-            g_deviceInstance, NOTIFICATION_CLASS_INSTANCE,
-            NC_PRIORITY_TO_OFFNORMAL, NC_PRIORITY_TO_FAULT, NC_PRIORITY_TO_NORMAL,
-            true /*toOffNormalAckRequired*/, false /*toFaultAck*/, true /*toNormalAck*/)) {
-        printf("Error: Failed to add Notification Class 1 (Crimson).\n");
-        return 1;
-    }
-
-    // 3) Add a recipient to Crimson - WHERE the alarm notifications go. We address it
-    //    by ADDRESS (the form the stack can actually send to). The MAC is the
-    //    BACnet/IP recipient: four IP octets followed by the two-octet UDP port.
-    //    validDays 0x7F = every day; the time window 00:00:00 - 23:59:59 = always.
-    //
-    //    BACnet/IP only. On the other data links Notification Class 1 starts with
-    //    an EMPTY Recipient_List, and a management station writes one (it is
-    //    writable, below) - the address form of a recipient is the data link's own
-    //    MAC, and a broadcast recipient means something different on each.
-    if (g_options.dataLink == DataLink::IPv4) {
-        uint8_t recipientMac[6];
-        if (RECIPIENT_USE_BROADCAST) {
-            LocalBroadcastConnString(recipientMac);
-        } else {
-            memcpy(recipientMac, RECIPIENT_IP, 4);
-            recipientMac[4] = (uint8_t)(g_bacnetIpUdpPort >> 8);
-            recipientMac[5] = (uint8_t)(g_bacnetIpUdpPort & 0xFF);
-        }
-        const uint8_t validDaysAll = 0x7F;
-        if (!BACnetStack_AddRecipientToNotificationClass(
-                g_deviceInstance, NOTIFICATION_CLASS_INSTANCE,
-                validDaysAll,
-                0, 0, 0, 0,         // from 00:00:00.00
-                23, 59, 59, 99,     // to   23:59:59.99
-                RECIPIENT_PROCESS_IDENTIFIER,
-                false,              // issue UNCONFIRMED notifications (works to a broadcast)
-                true, true, true,   // notify on to-offnormal, to-fault, to-normal
-                false, 0,           // NOT using the device choice
-                true,               // use the ADDRESS choice
-                0,                  // network number 0 = this local network
-                recipientMac, sizeof(recipientMac))) {
-            printf("Error: could not seed the Notification Class recipient (Crimson).\n");
-            return 1;
-        }
-    }  // BACnet/IP only
-
-    // 4) Turn on intrinsic event reporting for Diamond, routed through Crimson.
-    if (!BACnetStack_SetAlarmsAndEventsForObjectEnabled(
-            g_deviceInstance, OBJECT_TYPE_ANALOG_VALUE, ANALOG_VALUE_INSTANCE,
-            NOTIFICATION_CLASS_INSTANCE, NOTIFY_TYPE_ALARM,
-            true /*enableToOffNormal*/, false /*enableToFault*/, true /*enableToNormal*/,
-            true /*enableEventDetection*/,
-            true /*enabled - 6.x dropped this argument's default, so pass it explicitly*/)) {
-        printf("Error: could not enable alarms on Analog Value 1 (Diamond).\n");
-        return 1;
-    }
-
-    // AE-CRL-B: make Crimson's Recipient_List WRITABLE so a management station can
-    // redirect it at run time (135-2024 12.21.28 requires this to be writable on a
-    // B-AAC). The stack decodes and stores the written BACnetDestination list
-    // itself - this is a constructed, stack-generated property, so nothing here
-    // needs a Set callback. A device-instance recipient written this way is
-    // resolved the same DAB/Who-Is way as one seeded above (see the comment on
-    // RECIPIENT_PROCESS_IDENTIFIER).
-    if (!BACnetStack_SetPropertyWritable(g_deviceInstance, OBJECT_TYPE_NOTIFICATION_CLASS,
-                                         NOTIFICATION_CLASS_INSTANCE, PROPERTY_IDENTIFIER_RECIPIENT_LIST, true)) {
-        printf("Error: could not make Notification Class 1 (Crimson) Recipient_List writable.\n");
-        return 1;
-    }
-
-    // 5) Give Diamond an OutOfRange event algorithm: NORMAL while
-    //    LOW_LIMIT <= Present_Value <= HIGH_LIMIT, else OFFNORMAL. The deadband
-    //    is the hysteresis applied when returning to normal.
-    if (!BACnetStack_SetIntrinsicOutOfRangeAlgorithm(
-            g_deviceInstance, OBJECT_TYPE_ANALOG_VALUE, ANALOG_VALUE_INSTANCE,
-            ANALOG_VALUE_LOW_LIMIT, ANALOG_VALUE_HIGH_LIMIT, ANALOG_VALUE_DEADBAND,
-            true /*enableLowLimit*/, true /*enableHighLimit*/,
-            ANALOG_VALUE_TIME_DELAY, false, 0, true /*enable*/)) {
-        printf("Error: could not arm the OutOfRange algorithm on Diamond.\n");
-        return 1;
-    }
-
-    // --- SCHED-I-B: Schedule 1 (Saffron) + Calendar 1 (Cream) ----------------
-    // Saffron writes Chartreuse's (Analog Output 1) Present_Value at
-    // SCHEDULE_WRITE_PRIORITY whenever a Weekly_Schedule or Exception_Schedule
-    // entry is active; Schedule_Default applies the rest of the time.
-    if (!BACnetStack_AddObject(g_deviceInstance, OBJECT_TYPE_SCHEDULE, SCHEDULE_INSTANCE)) {
-        printf("Error: Failed to add Schedule 1 (Saffron).\n");
-        return 1;
-    }
-    // Calendar 1 (Cream) is STACK-HELD: after BACnetStack_AddCalendarObject the
-    // stack stores Cream's Date_List, serves it on ReadProperty, and derives
-    // Present_Value itself (TRUE when the device's Local_Date matches any entry,
-    // re-checked every tick, with COV). No Present_Value / Date_List callback is
-    // needed - the stack answers first. (A Calendar added only with
-    // BACnetStack_AddObject is still served by your callbacks, as before.)
-    if (!BACnetStack_AddObject(g_deviceInstance, OBJECT_TYPE_CALENDAR, CALENDAR_INSTANCE)) {
-        printf("Error: Failed to add Calendar 1 (Cream).\n");
-        return 1;
-    }
-    if (!BACnetStack_AddCalendarObject(g_deviceInstance, CALENDAR_INSTANCE)) {
-        printf("Error: Failed to make Calendar 1 (Cream) stack-held.\n");
-        return 1;
-    }
-    // One Date_List entry: December 25 of EVERY year (year 0 = any year,
-    // weekday 255 = any day of the week). BACnetStack_AddCalendarDateRangeEntry
-    // and BACnetStack_AddCalendarWeekNDayEntry add the other two
-    // BACnetCalendarEntry forms (a date range; e.g. "4th Thursday of November").
-    if (!BACnetStack_AddCalendarDateEntry(g_deviceInstance, CALENDAR_INSTANCE,
-                                          0 /*any year*/, 12, 25, 255 /*any weekday*/)) {
-        printf("Error: Failed to add Cream's December 25 Date_List entry.\n");
-        return 1;
-    }
-    // Let BACnet clients edit the holiday list (WriteProperty, AddListElement,
-    // RemoveListElement on Date_List). Read-only by default.
-    if (!BACnetStack_SetPropertyWritable(g_deviceInstance, OBJECT_TYPE_CALENDAR, CALENDAR_INSTANCE,
-                                         PROPERTY_IDENTIFIER_DATE_LIST, true)) {
-        printf("Error: Failed to make Cream's Date_List writable.\n");
-        return 1;
-    }
-    if (!BACnetStack_AddScheduleObject(g_deviceInstance, SCHEDULE_INSTANCE)) {
-        printf("Error: Failed to create the stack-held schedule data for Saffron.\n");
-        return 1;
-    }
-    // Reference 1: LOCAL - Analog Output 1 (Chartreuse) Present_Value, on this device.
-    if (!BACnetStack_AddScheduleObjectPropertyReference(
-            g_deviceInstance, SCHEDULE_INSTANCE,
-            g_deviceInstance, OBJECT_TYPE_ANALOG_OUTPUT, ANALOG_OUTPUT_INSTANCE,
-            PROPERTY_IDENTIFIER_PRESENT_VALUE, false, 0)) {
-        printf("Error: Failed to point Saffron at Analog Output 1 (Chartreuse).\n");
-        return 1;
-    }
-    // Reference 2: REMOTE (SCHED-E-B) - a peer device's Analog Output 1
-    // Present_Value. Each AddScheduleObjectPropertyReference call APPENDS (no
-    // replace, no dedup - see the stack header's own doc comment), so Saffron now
-    // fans every transition out to BOTH Chartreuse and the remote target. Passing
-    // a refDeviceInstance other than this device's own adds that device to the
-    // stack's Device Address Binding table and starts background binding traffic
-    // for it - the remote write only succeeds once that device has been
-    // discovered (it answers Who-Is with I-Am), which is why this demo needs a
-    // running peer instance (e.g. a locally-built B-SA-CPP at its default
-    // instance) rather than working standalone. See README "Verify".
-    if (!BACnetStack_AddScheduleObjectPropertyReference(
-            g_deviceInstance, SCHEDULE_INSTANCE,
-            REMOTE_DEVICE_INSTANCE, OBJECT_TYPE_ANALOG_OUTPUT, REMOTE_ANALOG_OUTPUT_INSTANCE,
-            PROPERTY_IDENTIFIER_PRESENT_VALUE, false, 0)) {
-        printf("Error: Failed to point Saffron at the remote peer's Analog Output 1 (SCHED-E-B).\n");
-        return 1;
-    }
-    if (!BACnetStack_SetSchedulePriorityForWriting(g_deviceInstance, SCHEDULE_INSTANCE, SCHEDULE_WRITE_PRIORITY)) {
-        printf("Error: Failed to set Saffron's Priority_For_Writing.\n");
-        return 1;
-    }
-    if (!BACnetStack_SetScheduleDefault(g_deviceInstance, SCHEDULE_INSTANCE,
-                                        4 /*Real*/, 0, SCHEDULE_DEFAULT_VALUE)) {
-        printf("Error: Failed to set Saffron's Schedule_Default.\n");
-        return 1;
-    }
-    // Effective for the current calendar year - a wide, obviously-safe window for
-    // a demo device; a real deployment would set the actual commissioning period.
-    if (!BACnetStack_SetScheduleEffectivePeriod(g_deviceInstance, SCHEDULE_INSTANCE,
-                                                0, 1, 1, 0, 12, 31)) {
-        printf("Error: Failed to set Saffron's Effective_Period.\n");
-        return 1;
-    }
-    // One weekly transition: every Monday at 08:00, Chartreuse moves to the demo
-    // value. (Weekly_Schedule day order is 0=Monday..6=Sunday - see
-    // BACnetStack_AddScheduleWeeklyTimeValue's doc comment - NOT C's tm_wday.)
-    if (!BACnetStack_AddScheduleWeeklyTimeValue(g_deviceInstance, SCHEDULE_INSTANCE,
-                                                0 /*Monday*/, 8, 0, 0, 0,
-                                                4 /*Real*/, 0, SCHEDULE_DEMO_VALUE)) {
-        printf("Error: Failed to add Saffron's weekly Monday 08:00 transition.\n");
-        return 1;
-    }
-    // One exception: a CALENDAR REFERENCE to Cream. On every date in Cream's
-    // Date_List (December 25, plus anything a client adds), the exception's
-    // time-value applies from 00:00 and overrides the weekly schedule. The
-    // Calendar must be stack-held (above) for a reference to ever match.
-    // (BACnetStack_AddScheduleExceptionEventWithCalendarEntry is the inline
-    // alternative: the date lives in the Schedule itself, not in a Calendar.)
-    uint32_t exceptionIndex = 0;
-    if (!BACnetStack_AddScheduleExceptionEventWithCalendarReference(
-            g_deviceInstance, SCHEDULE_INSTANCE, CALENDAR_INSTANCE,
-            1 /*eventPriority: highest*/, &exceptionIndex)) {
-        printf("Error: Failed to add Saffron's Calendar 1 (Cream) exception event.\n");
-        return 1;
-    }
-    if (!BACnetStack_AddScheduleExceptionTimeValue(g_deviceInstance, SCHEDULE_INSTANCE,
-                                                   exceptionIndex, 0, 0, 0, 0,
-                                                   4 /*Real*/, 0, SCHEDULE_EXCEPTION_VALUE)) {
-        printf("Error: Failed to add Saffron's Cream exception time-value.\n");
-        return 1;
-    }
-
-    // --- DM-BR-B: File 1 (Ivory) - backup/restore payload carrier ------------
-    if (!BACnetStack_AddFileObject(g_deviceInstance, FILE_INSTANCE, true /*isWritable*/,
-                                   true /*isConfigurationFile*/, (uint8_t)FILE_ACCESS_METHOD_STREAM)) {
-        printf("Error: Failed to add File 1 (Ivory).\n");
-        return 1;
-    }
-    if (!BACnetStack_SetPropertyWritable(g_deviceInstance, OBJECT_TYPE_FILE, FILE_INSTANCE,
-                                         PROPERTY_IDENTIFIER_ARCHIVE, true)) {
-        printf("Error: Failed to make Archive writable on File 1 (Ivory).\n");
-        return 1;
-    }
-    if (!BACnetStack_SetBackupAndRestoreEnabled(g_deviceInstance, 5 /*backupPreparationTime*/,
-                                                5 /*restorePreparationTime*/, 5 /*restoreCompletionTime*/,
-                                                120 /*backupFailureTimeout*/, true)) {
-        printf("Error: could not enable Backup and Restore (DM-BR-B).\n");
-        return 1;
-    }
-
-    // --- T-VMT-I-B / T-ATR-B: Trend Log 1 (Lilac) - polls Bronze (AI 1) --------
-    // AddTrendLogObject creates the object itself (no separate AddObject call,
-    // unlike Schedule/Calendar). isLoggedObjectInRemoteDevice MUST be false - the
-    // stack does not implement remote-object trend logging (see the header's own
-    // doc comment); this example only logs local points, matching the profile's
-    // requirement.
-    if (!BACnetStack_AddTrendLogObject(g_deviceInstance, TREND_LOG_INSTANCE,
-                                       OBJECT_TYPE_ANALOG_INPUT, ANALOG_INPUT_INSTANCE,
-                                       PROPERTY_IDENTIFIER_PRESENT_VALUE, false, 0,
-                                       TREND_LOG_MAX_BUFFER_SIZE, false, 0)) {
-        printf("Error: Failed to add Trend Log 1 (Lilac).\n");
-        return 1;
-    }
-    // Bound the logging window (T-ATR-B) BEFORE enabling polled logging: active
-    // from now through 10 minutes from now. (Calling SetTrendLogStartStopTime
-    // AFTER SetTrendLogTypeToPolled was tried first and reproducibly prevented
-    // Record_Count from ever incrementing, live-verified with bacpypes3, even
-    // with valid past Start_Time/future Stop_Time values and Enable=true - this
-    // ordering avoids that.)
-    // #2051 (chipkin/cas-bacnet-stack#2051, fixed): this window used to be built
-    // with localtime_s/localtime_r, but HelperGetSystemTime() (common/CASExample
-    // Helper.cpp) returns raw time(0) and this example serves no Device
-    // UTC_Offset, so the stack's own "now" (BACnetDateTime built from
-    // GetSystemTime + UTC_Offset=0) is UTC wall-clock, not local wall-clock. On
-    // any host not in UTC, the local-time window was offset from the clock the
-    // stack actually compares against - west of UTC, Stop_Time landed BEFORE
-    // the stack's "now" so ReadyToLog's stopTimeGood check never passed and
-    // Record_Count stayed at 0 forever; east of UTC, Start_Time would fail the
-    // same way instead. Building the window from the SAME clock the stack uses
-    // (gmtime, not localtime) fixes it - Start_Time/Stop_Time now genuinely
-    // bracket the stack's own "now" on every host regardless of local time zone.
-    {
-        time_t nowSeconds = time(NULL);
-        struct tm nowTmBuf;
-        struct tm stopTmBuf;
-        time_t stopSeconds = nowSeconds + 600; // 10 minutes
-#if defined(_WIN32)
-        gmtime_s(&nowTmBuf, &nowSeconds);
-        gmtime_s(&stopTmBuf, &stopSeconds);
-#else
-        gmtime_r(&nowSeconds, &nowTmBuf);
-        gmtime_r(&stopSeconds, &stopTmBuf);
-#endif
-        if (!BACnetStack_SetTrendLogStartStopTime(
-                g_deviceInstance, OBJECT_TYPE_TREND_LOG, TREND_LOG_INSTANCE,
-                (uint8_t)nowTmBuf.tm_hour, (uint8_t)nowTmBuf.tm_min, (uint8_t)nowTmBuf.tm_sec, 0,
-                (uint8_t)nowTmBuf.tm_year, (uint8_t)(nowTmBuf.tm_mon + 1), (uint8_t)nowTmBuf.tm_mday, 255,
-                (uint8_t)stopTmBuf.tm_hour, (uint8_t)stopTmBuf.tm_min, (uint8_t)stopTmBuf.tm_sec, 0,
-                (uint8_t)stopTmBuf.tm_year, (uint8_t)(stopTmBuf.tm_mon + 1), (uint8_t)stopTmBuf.tm_mday, 255)) {
-            printf("Error: Failed to set Lilac's Start_Time/Stop_Time window.\n");
-            return 1;
-        }
-    }
-    if (!BACnetStack_SetTrendLogTypeToPolled(g_deviceInstance, OBJECT_TYPE_TREND_LOG, TREND_LOG_INSTANCE,
-                                             true /*enable*/, false /*stopWhenFull*/,
-                                             TREND_LOG_POLL_INTERVAL_HUNDREDTHS)) {
-        printf("Error: Failed to set Lilac to polled logging.\n");
-        return 1;
-    }
-    // T-ATR-B is AUTOMATED trend retrieval: the device must TELL a client that the
-    // buffer has new records (135-2024 K.4.5), not only answer ReadRange. Lilac
-    // reports intrinsically with the BUFFER_READY algorithm (cl. 13.3.7) through
-    // Notification Class 1 (Crimson), as an EVENT: every
-    // TREND_LOG_NOTIFICATION_THRESHOLD new records it sends an EventNotification
-    // carrying Buffer_Property, Previous_Notification and Current_Notification, so
-    // a client can fetch just the new records with ReadRange. Adds Event_State,
-    // Notification_Class, Event_Enable, Notify_Type, Notification_Threshold,
-    // Records_Since_Notification, Last_Notify_Record and the other reporting
-    // properties to Lilac. BUFFER_READY notifies without changing Event_State
-    // (it stays NORMAL), so it is reported on the TO-NORMAL transition bit.
-    if (!BACnetStack_SetAlarmsAndEventsForObjectEnabled(
-            g_deviceInstance, OBJECT_TYPE_TREND_LOG, TREND_LOG_INSTANCE,
-            NOTIFICATION_CLASS_INSTANCE, NOTIFY_TYPE_EVENT,
-            true /*enableToOffNormal*/, false /*enableToFault*/, true /*enableToNormal*/,
-            true /*enableEventDetection*/, true /*enabled*/)) {
-        printf("Error: could not enable event reporting on Trend Log 1 (Lilac).\n");
-        return 1;
-    }
-    if (!BACnetStack_SetIntrinsicBufferReadyAlgorithm(g_deviceInstance, OBJECT_TYPE_TREND_LOG, TREND_LOG_INSTANCE,
-                                                      TREND_LOG_NOTIFICATION_THRESHOLD, 0 /*no time delay, cl. 13.3.7*/,
-                                                      true /*enable*/)) {
-        printf("Error: could not arm the BUFFER_READY algorithm on Lilac.\n");
-        return 1;
-    }
-
-    // --- T-VMT-I-B / T-ATR-B: Trend Log Multiple 1 (Magenta) - polls several points ---
-    if (!BACnetStack_AddTrendLogMultipleObject(g_deviceInstance, TREND_LOG_MULTIPLE_INSTANCE,
-                                               TREND_LOG_MULTIPLE_MAX_BUFFER_SIZE)) {
-        printf("Error: Failed to add Trend Log Multiple 1 (Magenta).\n");
-        return 1;
-    }
-    if (!BACnetStack_AddLoggedObjectToTrendLogMultiple(
-            g_deviceInstance, TREND_LOG_MULTIPLE_INSTANCE,
-            OBJECT_TYPE_ANALOG_INPUT, ANALOG_INPUT_INSTANCE, PROPERTY_IDENTIFIER_PRESENT_VALUE,
-            false, 0, false, 0)) {
-        printf("Error: Failed to point Magenta at Bronze.\n");
-        return 1;
-    }
-    if (!BACnetStack_AddLoggedObjectToTrendLogMultiple(
-            g_deviceInstance, TREND_LOG_MULTIPLE_INSTANCE,
-            OBJECT_TYPE_ANALOG_VALUE, ANALOG_VALUE_INSTANCE, PROPERTY_IDENTIFIER_PRESENT_VALUE,
-            false, 0, false, 0)) {
-        printf("Error: Failed to point Magenta at Diamond.\n");
-        return 1;
-    }
-    if (!BACnetStack_AddLoggedObjectToTrendLogMultiple(
-            g_deviceInstance, TREND_LOG_MULTIPLE_INSTANCE,
-            OBJECT_TYPE_ANALOG_OUTPUT, ANALOG_OUTPUT_INSTANCE, PROPERTY_IDENTIFIER_PRESENT_VALUE,
-            false, 0, false, 0)) {
-        printf("Error: Failed to point Magenta at Chartreuse.\n");
-        return 1;
-    }
-    if (!BACnetStack_SetTrendLogTypeToPolled(g_deviceInstance, OBJECT_TYPE_TREND_LOG_MULTIPLE, TREND_LOG_MULTIPLE_INSTANCE,
-                                             true /*enable*/, false /*stopWhenFull*/,
-                                             TREND_LOG_POLL_INTERVAL_HUNDREDTHS)) {
-        printf("Error: Failed to set Magenta to polled logging.\n");
-        return 1;
-    }
-
-    // Who-Is is answered automatically. The spec also requires a device to
-    // announce itself on start-up, so broadcast an unsolicited I-Am now (to the
-    // Network Port's own network). A B-BC must also be able to DISCOVER other
-    // devices (DM-DDB-A), so broadcast a Who-Is too - every device that hears it
-    // answers with its I-Am.
-    //
-    // NOW on BACnet/IP and BACnet/IPv6. LATER on the other two, which have no
-    // wire to send on yet:
-    //   MS/TP     - the engine starts on the first BACnetStack_Tick(), and a
-    //               station may only send while it holds the token. Sent once it
-    //               has joined the token ring (or after MSTP_ANNOUNCE_TIMEOUT).
-    //   BACnet/SC - every message goes through the hub. Sent once the hub
-    //               connection is up (and again after a reconnect).
-    bool announcementPending = true;
-    const std::chrono::steady_clock::time_point startTime = std::chrono::steady_clock::now();
-    static const uint32_t MSTP_ANNOUNCE_TIMEOUT_MILLISECONDS = 10000;
-    static const uint32_t MSTP_STATUS_INTERVAL_MILLISECONDS = 10000;
-    std::chrono::steady_clock::time_point lastMstpStatus = startTime;
-    static const uint32_t MSTP_TOKEN_RING_SNAPSHOT_MILLISECONDS = 60000;
-    bool wasInTokenRing = false;
-    bool tokenRingSnapshotPending = false;
-    std::chrono::steady_clock::time_point joinedTokenRingTime = startTime;
-    if (IsIpDataLink()) {
-        SendIAmBroadcast();
-        SendWhoIsBroadcast();
-        announcementPending = false;
-    }
+    // --- Announce the device ------------------------------------------------
+    AnnounceDevice();
 
     printf("FYI: Device %u (\"%s\") ready. Vendor ID %u. Press 'h' for help.\n",
            g_deviceInstance, g_deviceName, VENDOR_IDENTIFIER);
@@ -3610,166 +3796,19 @@ int main(int argc, char** argv) {
     // --- Run the stack ------------------------------------------------------
     // BACnetStack_Tick() processes incoming messages and timers. Call it
     // continuously, and poll the keyboard for interactive commands.
+    // https://bacnetstack.com/documentation/using-the-stack/lifecycle/
     bool running = true;
     while (running) {
         BACnetStack_Tick();
-
-        // --- The data link's own work -----------------------------------------
-        if (g_options.dataLink == DataLink::MSTP) {
-            // Run the MS/TP engine. It must run at least every few milliseconds -
-            // the token, and every reply, is timed. This loop sleeps 1 ms a pass.
-            MstpDataLink::Loop(MSTP_NETWORK_PORT_INSTANCE);
-            const bool inTokenRing = MstpDataLink::IsInTokenRing(MSTP_NETWORK_PORT_INSTANCE);
-            if (announcementPending &&
-                (inTokenRing || MillisecondsSince(startTime) > MSTP_ANNOUNCE_TIMEOUT_MILLISECONDS)) {
-                printf("MS/TP: %s - sending the start-up I-Am and Who-Is.\n",
-                       inTokenRing ? "in the token ring" : "no token ring yet");
-                SendIAmBroadcast();
-                SendWhoIsBroadcast();
-                announcementPending = false;
-            }
-            // Joining or leaving the token ring is worth a line with the
-            // counters - and so is one more look a minute after joining, which
-            // shows the token keeps coming round (frames sent and heard climb).
-            if (inTokenRing != wasInTokenRing) {
-                wasInTokenRing = inTokenRing;
-                printf("MS/TP: %s the token ring.\n", inTokenRing ? "joined" : "LEFT");
-                MstpDataLink::PrintCounters(MSTP_NETWORK_PORT_INSTANCE);
-                if (inTokenRing) {
-                    joinedTokenRingTime = std::chrono::steady_clock::now();
-                    tokenRingSnapshotPending = true;
-                }
-            }
-            if (inTokenRing && tokenRingSnapshotPending &&
-                MillisecondsSince(joinedTokenRingTime) > MSTP_TOKEN_RING_SNAPSHOT_MILLISECONDS) {
-                tokenRingSnapshotPending = false;
-                printf("MS/TP: one minute in the token ring:\n");
-                MstpDataLink::PrintCounters(MSTP_NETWORK_PORT_INSTANCE);
-            }
-            // While the station has not found the token ring, say what the
-            // engine sees, so a wrong baud rate or wiring is easy to spot.
-            if (!inTokenRing && MillisecondsSince(lastMstpStatus) > MSTP_STATUS_INTERVAL_MILLISECONDS) {
-                lastMstpStatus = std::chrono::steady_clock::now();
-                printf("MS/TP: not in a token ring yet:\n");
-                MstpDataLink::PrintCounters(MSTP_NETWORK_PORT_INSTANCE);
-            }
-        }
-#ifdef BBC_WITH_SC
-        if (g_options.dataLink == DataLink::SC) {
-            // Move WebSocket frames, and tell the stack about connection changes.
-            ScNode::Service();
-            if (ScNode::TakeHubConnectedEvent()) {
-                printf("BACnet/SC: connected to the hub %s - sending I-Am and Who-Is.\n",
-                       ScNode::ConnectedHubUri().c_str());
-                SendIAmBroadcast();
-                SendWhoIsBroadcast();
-                announcementPending = false;
-            }
-        }
-#endif
+        ServiceDataLink();
 
         // DS-RP-A / DS-RPM-A: read the peer's sensor when a poll is due, and
-        // notice when it has gone quiet (section 2e). BACnet/IP and BACnet/IPv6
+        // notice when it has gone quiet (section 9). BACnet/IP and BACnet/IPv6
         // only (HookIAm binds the peer only there).
         PollPeer();
 
-        // --- Deferred restart (DM-RD-B) -------------------------------------
-        // ReinitializeDevice only ARMED the restart; the SimpleACK has now had a
-        // full second of ticks to reach the wire, so it is safe to act.
-        //
-        // A real device calls its platform reset here (reboot / watchdog / a
-        // longjmp back to power-on init) and never returns from this block. This
-        // example has no hardware to reset, so it demonstrates the equivalent
-        // in-process work honestly rather than pretending:
-        //
-        //   COLDSTART - the full power-on path: every object returns to its
-        //               start-up value, all commanded priorities are relinquished,
-        //               and the device re-announces itself with an I-Am (which is
-        //               what a client watches for to know the restart finished).
-        //   WARMSTART - re-initialize communications but keep the process state a
-        //               reboot would have preserved; the outputs a controls
-        //               engineer commanded stay commanded. Still re-announces.
-        //
-        // A real device would also record Last_Restart_Reason and
-        // Time_Of_Device_Restart at this point - see docs/deferred-restart-adoption.md.
-        CASExampleHelper::RestartKind restartKind;
-        if (CASExampleHelper::RestartDue(&restartKind)) {
-            if (restartKind == CASExampleHelper::RestartKind::Cold) {
-                printf("Restart: COLDSTART - restoring power-on state.\n");
-                g_analogInput1Value = 21.5f;
-                g_analogValue1Value = 50.0f;
-                const Commandable analogOutputAtPowerOn = { { false }, { 0 }, 20.0 };
-                const Commandable binaryOutputAtPowerOn = { { false }, { 0 }, 0.0 };
-                const Commandable multiStateOutputAtPowerOn = { { false }, { 0 }, 1.0 };
-                g_analogOutput = analogOutputAtPowerOn;
-                g_binaryOutput = binaryOutputAtPowerOn;
-                g_multiStateOutput = multiStateOutputAtPowerOn;
-            } else {
-                printf("Restart: WARMSTART - re-initializing, keeping commanded values.\n");
-            }
-            // Both kinds re-announce: a restarted device must issue an I-Am so
-            // clients that had it bound learn it is back (and re-bind if its
-            // address changed).
-            SendIAmBroadcast();
-            printf("Restart: complete. Device %u is back.\n", g_deviceInstance);
-        }
-
-        switch (CASExampleHelper::PollKey()) {
-            case CASExampleHelper::KeyCommand::Help:
-                CASExampleHelper::PrintHelp(APP_NAME, APP_VERSION);
-                break;
-            case CASExampleHelper::KeyCommand::Quit:
-                running = false;
-                break;
-            case CASExampleHelper::KeyCommand::ArrowUp:
-                g_analogInput1Value += 1.1f;
-                printf("Analog Input 1 (Bronze) = %.1f C\n", g_analogInput1Value);
-                break;
-            case CASExampleHelper::KeyCommand::ArrowDown:
-                g_analogInput1Value -= 1.1f;
-                printf("Analog Input 1 (Bronze) = %.1f C\n", g_analogInput1Value);
-                break;
-            case CASExampleHelper::KeyCommand::DemoAdvance: {
-                // SCHED-I-B demo: add a Weekly_Schedule transition for RIGHT NOW
-                // (today, current h:m:s) instead of waiting for the pre-seeded
-                // Monday 08:00 entry. The schedule engine evaluates Weekly_Schedule
-                // against the device clock (Local_Date / Local_Time) on every tick,
-                // so once this entry exists it is immediately the latest transition
-                // today and Chartreuse (Analog Output 1) moves to
-                // SCHEDULE_DEMO_VALUE at SCHEDULE_WRITE_PRIORITY on the next tick.
-                struct tm nowTm;
-                if (!GetCurrentLocalTm(&nowTm)) {
-                    break;
-                }
-                // BACnetDailySchedule day order is 0=Monday..6=Sunday; tm_wday is
-                // 0=Sunday..6=Saturday, so shift it.
-                const uint8_t dayOffset = (uint8_t)((nowTm.tm_wday + 6) % 7);
-                if (BACnetStack_AddScheduleWeeklyTimeValue(
-                        g_deviceInstance, SCHEDULE_INSTANCE, dayOffset,
-                        (uint8_t)nowTm.tm_hour, (uint8_t)nowTm.tm_min, (uint8_t)nowTm.tm_sec, 0,
-                        4 /*Real*/, 0, SCHEDULE_DEMO_VALUE)) {
-                    printf("Schedule 1 (Saffron): added a Weekly_Schedule entry for right now "
-                           "(%02u:%02u:%02u) -> Analog Output 1 (Chartreuse) moves to %.1f at "
-                           "priority %u on the next tick.\n",
-                           nowTm.tm_hour, nowTm.tm_min, nowTm.tm_sec,
-                           SCHEDULE_DEMO_VALUE, SCHEDULE_WRITE_PRIORITY);
-                } else {
-                    printf("Error: could not add the demo Weekly_Schedule entry.\n");
-                }
-                break;
-            }
-            case CASExampleHelper::KeyCommand::Metrics:
-                // 'm': the MS/TP engine's counters (frames, tokens, errors).
-                if (g_options.dataLink == DataLink::MSTP) {
-                    MstpDataLink::PrintCounters(MSTP_NETWORK_PORT_INSTANCE);
-                } else {
-                    printf("'m' shows the MS/TP counters (--datalink mstp).\n");
-                }
-                break;
-            case CASExampleHelper::KeyCommand::None:
-            default:
-                break;
-        }
+        RestartIfDue();
+        running = HandleKey();
 
 #if defined(_WIN32)
         Sleep(1); // 1 ms - be a good citizen, don't spin the CPU

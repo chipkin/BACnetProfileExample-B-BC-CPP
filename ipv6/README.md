@@ -11,7 +11,7 @@ build/Release/BACnetExampleBBC --datalink ipv6 --interface 12   # one interface 
 ```
 
 The device then has **Network Port 2 "Cerulean"** (Network_Type `ipv6`) instead of Network Port 1. The stack serves its
-MAC_Address (the 3-octet VMAC) and the multicast address; `main.cpp` (section 1b) serves IPv6_Address,
+MAC_Address (the 3-octet VMAC) and the multicast address; `main.cpp` (section 2) serves IPv6_Address,
 IPv6_Prefix_Length, IPv6_Default_Gateway and IPv6_DNS_Server from the host (`ipv6/LocalIPv6Address.cpp`: a global
 address if the interface has one, otherwise its link-local address; the first IPv6 DNS server, or one unconfigured entry
 when there is none) and BACnet_IPv6_UDP_Port from `--port`. The socket is `common/SimpleUDP6.cpp`; it joins the multicast group FF02::BAC0 on
@@ -42,7 +42,7 @@ FF02::BAC0 is answered.
 
 ## BBMD and foreign devices
 
-The pinned stack (`632165847`, cas-bacnet-stack #4612) supports a BACnet/IPv6 BBMD and foreign-device registration,
+The stack supports a BACnet/IPv6 BBMD and foreign-device registration,
 configured through the IPv6 Network Port's properties: BACnet_IPv6_Mode, FD_BBMD_Address, FD_Subscription_Lifetime,
 BBMD_Broadcast_Distribution_Table and BBMD_Accept_FD_Registrations are writable on Network Port 2, held by the stack
 and activated by ReinitializeDevice. This example does not configure either, so it reaches devices on its own link

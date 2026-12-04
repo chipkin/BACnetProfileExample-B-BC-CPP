@@ -34,7 +34,7 @@ commandable outputs, an intrinsic-alarming Analog Value with a writable
 event-recipient list, a Schedule that writes both a local and a remote
 object, Backup and Restore, and a Trend Log / Trend Log Multiple pair
 retrievable by ReadRange. It is a tutorial for implementers of the B-BC
-profile, and the series' largest single example.
+profile.
 
 ## 2. BACnet standardized device profile (Annex L)
 
@@ -112,16 +112,15 @@ ReadPropertyMultiple once a second to read peer device 389002's Analog Input 1
 ## 5. Segmentation capability
 
 Segmentation is **supported in both directions**
-(`Segmentation_Supported` = `segmented-both`), by the stack: since `6.x` @
-`64b2cfac5` (and at the current pin, `1e7dffe2b`) the customer build compiles `STACK_OPTION_SEGMENTATION` in (stack
-#2992), and this example keeps the stack's defaults - `Max_Segments_Accepted`
-16 and `APDU_Segment_Timeout` 5000 ms. Table 12-13 footnote 1: "These
-properties are required if, and shall be present only if, segmentation of any
-kind is supported" - they are not rows in section 11 because its generator
-lists only unconditionally required properties. `Max_APDU_Length_Accepted` is
+(`Segmentation_Supported` = `segmented-both`), by the stack: the customer
+build compiles `STACK_OPTION_SEGMENTATION` in, and this example keeps the
+stack's defaults - `Max_Segments_Accepted` 16 and `APDU_Segment_Timeout`
+5000 ms. Table 12-13 footnote 1: "These properties are required if, and shall
+be present only if, segmentation of any kind is supported" - they are not rows
+in section 11 because its generator lists only unconditionally required
+properties. `Max_APDU_Length_Accepted` is
 1476 octets, the BACnet/IP maximum - and 480 with `--datalink mstp`, the MS/TP
-maximum. (At the previous pin, `00aa2d0e`, this
-example answered `no-segmentation`.)
+maximum.
 
 ## 6. Standard object types supported
 
@@ -141,7 +140,7 @@ No object is dynamically creatable or deletable.
 | Network Port | 1, 2, 3 or 4 | Vermilion, Cerulean, Amber or Teal | One, the active data link's (section 7). MS/TP: writable Max_Master, Max_Info_Frames. BACnet/SC: Current_Health, SC_Primary/Failover_Hub_Connection_Status |
 | Schedule | 1 | Saffron | - |
 | Calendar | 1 | Cream | Stack-held Date_List (December 25), writable; drives Schedule 1's calendar-reference exception |
-| File | 1 | Ivory | writable Archive |
+| File | 1 | Ivory | writable File_Size (truncate / extend) and Archive; Modification_Date follows every change |
 | File | 2, 3, 4, 5 | Operational Certificate, Issuer Certificate 1, Issuer Certificate 2, Certificate Signing Request | `--datalink sc` only: the BACnet/SC certificate files (2-4 written with AtomicWriteFile) |
 | Trend Log | 1 | Lilac | Enable, Record_Count (0 clears the buffer) and Log_Interval are writable; the other logging properties are fixed |
 | Trend Log Multiple | 1 | Magenta | - |
@@ -165,7 +164,7 @@ Network Port object instance, and the device has only the active one's:
 | `sc` | **BACnet/SC (Annex AB), node** | 4 "Teal" | primary and failover hub; needs a build with libwebsockets |
 
 This example configures no BBMD and no Foreign Device registration, on
-BACnet/IP or on BACnet/IPv6. On BACnet/IPv6 the pinned stack makes the
+BACnet/IP or on BACnet/IPv6. On BACnet/IPv6 the stack makes the
 BBMD and foreign-device properties of Network Port 2 writable
 (BACnet_IPv6_Mode, FD_BBMD_Address, FD_Subscription_Lifetime,
 BBMD_Broadcast_Distribution_Table and BBMD_Accept_FD_Registrations), so a
@@ -285,7 +284,7 @@ Every object this example creates, and every REQUIRED property of each (per ANSI
 | State_Text *(optional, enabled)* | BACnetARRAY[N] of CharacterString | app | no |
 | Property_List | BACnetARRAY[N] of BACnetPropertyIdentifier | stack | no |
 
-### Analog Output 1 "Chartreuse" - commandable; 16-slot Priority_Array, Relinquish_Default 20.0 C, served by GetPropertyReal. Present_Value, Priority_Array and Current_Command_Priority are resolved by the stack from the priority array; also Schedule 1 (Saffron)'s local write target at priority 8, and one of the three logged points for Trend Log Multiple 1 (Magenta). Verified live: a WriteProperty of 42.5 at priority 8 reads back correctly
+### Analog Output 1 "Chartreuse" - commandable; 16-slot Priority_Array, Relinquish_Default 20.0 C, served by GetPropertyReal. Present_Value, Priority_Array and Current_Command_Priority are resolved by the stack from the priority array; also Schedule 1 (Saffron)'s local write target at priority 8, and one of the three logged points for Trend Log Multiple 1 (Magenta)
 
 | Property | Datatype | Served by | Writable |
 |---|---|---|:---:|
@@ -336,7 +335,7 @@ Every object this example creates, and every REQUIRED property of each (per ANSI
 | Property_List | BACnetARRAY[N] of BACnetPropertyIdentifier | stack | no |
 | Current_Command_Priority | BACnetOptionalUnsigned | stack | no |
 
-### Analog Value 1 "Diamond" - the humidity this controller READS from peer device 389002's Analog Input 1 (DS-RP-A / DS-RPM-A, main.cpp section 2e) - read-only on the network (a WriteProperty is refused: write-access-denied, Wire Test). Reliability (optional, enabled) says whether the reading is current: no-fault-detected; unreliable-other while the peer flags its own sensor FAULT (the last good value is held); communication-failure before the first reading and whenever the peer has been silent for 3 s (the last good value is kept). The stack derives Status_Flags FAULT from it (cl. 12.4.6). AE-N-I-B: Event_State is NOT a stack default here - it is genuinely computed by the intrinsic OutOfRange algorithm (limits 10..90 percent) this example arms; it is marked accepted only because property-profile-reference.md's generic table does not know an algorithm was armed. Wire Test: peer humidity 95 -> Event_State high-limit, 50 -> normal. Also one of the three logged points for Trend Log Multiple 1 (Magenta)
+### Analog Value 1 "Diamond" - the humidity this controller READS from peer device 389002's Analog Input 1 (DS-RP-A / DS-RPM-A, main.cpp section 9) - read-only on the network (a WriteProperty is refused: write-access-denied, Wire Test). Reliability (optional, enabled) says whether the reading is current: no-fault-detected; unreliable-other while the peer flags its own sensor FAULT (the last good value is held); communication-failure before the first reading and whenever the peer has been silent for 3 s (the last good value is kept). The stack derives Status_Flags FAULT from it (cl. 12.4.6). AE-N-I-B: Event_State is NOT a stack default here - it is genuinely computed by the intrinsic OutOfRange algorithm (limits 10..90 percent) this example arms; Wire Test: peer humidity 95 -> Event_State high-limit, 50 -> normal. Also one of the three logged points for Trend Log Multiple 1 (Magenta)
 
 | Property | Datatype | Served by | Writable |
 |---|---|---|:---:|
@@ -351,7 +350,7 @@ Every object this example creates, and every REQUIRED property of each (per ANSI
 | Units | BACnetEngineeringUnits | app | no |
 | Property_List | BACnetARRAY[N] of BACnetPropertyIdentifier | stack | no |
 
-### Notification Class 1 "Crimson" - AE-CRL-B. Priority, Ack_Required and Recipient_List are NOT stack DEFAULTS - they are genuinely populated, by BACnetStack_AddNotificationClassObject (Priority, Ack_Required) and BACnetStack_AddRecipientToNotificationClass (Recipient_List) at start-up. They are marked accepted only because property-profile-reference.md's generic per-type table does not know about this object-specific host-configuration API and so cannot credit them as stack-served. Recipient_List is also registered writable (BACnetStack_SetPropertyWritable) so a client can redirect it at run time; the stack decodes and stores a WriteProperty to it itself. Verified live: Recipient_List reads back the seeded destination. Named Crimson (not Jade, the B-AAC seed's naming defect for this object type - see colour-table.md, Jade is lighting_output's colour) per docs/colour-table.md
+### Notification Class 1 "Crimson" - AE-CRL-B. Priority, Ack_Required and Recipient_List are NOT stack DEFAULTS - they are genuinely populated, by BACnetStack_AddNotificationClassObject (Priority, Ack_Required) and BACnetStack_AddRecipientToNotificationClass (Recipient_List) at start-up. Recipient_List is also registered writable (BACnetStack_SetPropertyWritable) so a client can redirect it at run time; the stack decodes and stores a WriteProperty to it itself.
 
 | Property | Datatype | Served by | Writable |
 |---|---|---|:---:|
@@ -430,7 +429,7 @@ Every object this example creates, and every REQUIRED property of each (per ANSI
 | SC_Primary_Hub_Connection_Status *(optional, enabled)* | (not in the reference) | stack | no |
 | SC_Failover_Hub_Connection_Status *(optional, enabled)* | (not in the reference) | stack | no |
 
-### Schedule 1 "Saffron" - SCHED-E-B. Present_Value, Effective_Period, Schedule_Default, List_Of_Object_Property_References, Priority_For_Writing and Status_Flags are NOT stack DEFAULTS - they are genuinely held and served by the stack's Schedule engine (BACnetStack_AddScheduleObject plus the BACnetStack_SetSchedule*/AddSchedule* configuration calls in main.cpp). List_Of_Object_Property_References has TWO entries (each BACnetStack_AddScheduleObjectPropertyReference call appends): a LOCAL one at Analog Output 1 (Chartreuse) Present_Value, and a REMOTE one at a peer device's (default instance 389002, e.g. a locally-built B-SA-CPP) Analog Output 1 Present_Value - the SCHED-E-B / F-EXTWRITE remote fan-out. Both writes are checked: the local one is inherited from B-AAC's SCHED-I-B, and the remote one is the Wire Test tests/sched_e_b_remote_peer.py. A write made before the peer is bound is kept until it binds (cas-bacnet-stack #2343, fixed at 64b2cfac5; checked by hand). One weekly transition (Monday 08:00) and one exception - a calendar reference to Calendar 1 (Cream), whose Date_List holds December 25 - are seeded at start-up; the 's' key (common/'s DemoAdvance) adds a transition for right now so the change can be observed without waiting for the wall clock
+### Schedule 1 "Saffron" - SCHED-E-B. Present_Value, Effective_Period, Schedule_Default, List_Of_Object_Property_References, Priority_For_Writing and Status_Flags are NOT stack DEFAULTS - they are genuinely held and served by the stack's Schedule engine (BACnetStack_AddScheduleObject plus the BACnetStack_SetSchedule*/AddSchedule* configuration calls in main.cpp). List_Of_Object_Property_References has TWO entries (each BACnetStack_AddScheduleObjectPropertyReference call appends): a LOCAL one at Analog Output 1 (Chartreuse) Present_Value, and a REMOTE one at a peer device's (default instance 389002) Analog Output 1 Present_Value - the SCHED-E-B remote write. Both writes are checked by Wire Tests (tests/time_sync_test.py, tests/sched_e_b_remote_peer.py). A write made before the peer is bound is kept until it binds (Wire Test tests/controller_test.py). One weekly transition (Monday 08:00) and one exception - a calendar reference to Calendar 1 (Cream), whose Date_List holds December 25 - are seeded at start-up; the 's' key (common/'s DemoAdvance) adds a transition for right now so the change can be observed without waiting for the wall clock
 
 | Property | Datatype | Served by | Writable |
 |---|---|---|:---:|
@@ -447,7 +446,7 @@ Every object this example creates, and every REQUIRED property of each (per ANSI
 | Out_Of_Service | Boolean | app | no |
 | Property_List | BACnetARRAY[N] of BACnetPropertyIdentifier | stack | no |
 
-### Calendar 1 "Cream" - stack-held (BACnetStack_AddCalendarObject, cas-bacnet-stack IFC-045 / #1758): the stack stores Date_List (one entry, December 25 of every year, added with BACnetStack_AddCalendarDateEntry) and derives Present_Value from the device's Local_Date. Date_List is WRITABLE (WriteProperty / AddListElement / RemoveListElement) via BACnetStack_SetPropertyWritable. Schedule 1 (Saffron)'s exception is a calendar reference to this object, so any date in Date_List drives Saffron to its exception value
+### Calendar 1 "Cream" - stack-held (BACnetStack_AddCalendarObject): the stack stores Date_List (one entry, December 25 of every year, added with BACnetStack_AddCalendarDateEntry) and derives Present_Value from the device's Local_Date. Date_List is WRITABLE (WriteProperty / AddListElement / RemoveListElement) via BACnetStack_SetPropertyWritable. Schedule 1 (Saffron)'s exception is a calendar reference to this object, so any date in Date_List drives Saffron to its exception value
 
 | Property | Datatype | Served by | Writable |
 |---|---|---|:---:|
@@ -458,7 +457,7 @@ Every object this example creates, and every REQUIRED property of each (per ANSI
 | Date_List | BACnetLIST of BACnetCalendarEntry | stack | yes |
 | Property_List | BACnetARRAY[N] of BACnetPropertyIdentifier | stack | no |
 
-### File 1 "Ivory" - DM-BR-B. A small in-memory STREAM-access file that AtomicReadFile/AtomicWriteFile operate on, and the backup/restore payload for ReinitializeDevice's STARTBACKUP/ENDBACKUP/STARTRESTORE/ENDRESTORE/ABORTRESTORE states (2-6), all accepted by ReinitializeDevice alongside COLDSTART/WARMSTART. BACnetStack_SetBackupAndRestoreEnabled plus the four Prepare/Complete Backup/Restore callbacks are registered. Verified live: File_Size reads 0 (nothing written yet this session) and a WriteProperty of Archive=true reads back correctly
+### File 1 "Ivory" - DM-BR-B. A small in-memory STREAM-access file that AtomicReadFile/AtomicWriteFile operate on, and the backup/restore payload for ReinitializeDevice's STARTBACKUP/ENDBACKUP/STARTRESTORE/ENDRESTORE/ABORTRESTORE states (2-6), all accepted by ReinitializeDevice alongside COLDSTART/WARMSTART. BACnetStack_SetBackupAndRestoreEnabled plus the four Prepare/Complete Backup/Restore callbacks are registered. File_Size is writable (cl. 12.13.6): a smaller value truncates the file, 0 empties it, a larger one extends it with zero octets up to 4096; more is refused with value-out-of-range. Modification_Date is the last time the data or File_Size changed (cl. 12.13.7), on the device clock (Local_Date / Local_Time), and the object's creation at start-up. Wire Test tests/file_test.py
 
 | Property | Datatype | Served by | Writable |
 |---|---|---|:---:|
@@ -466,7 +465,7 @@ Every object this example creates, and every REQUIRED property of each (per ANSI
 | Object_Name | CharacterString | app | no |
 | Object_Type | BACnetObjectType | stack | no |
 | File_Type | CharacterString | app | no |
-| File_Size | Unsigned | app | no |
+| File_Size | Unsigned | app | yes |
 | Modification_Date | BACnetDateTime | app | no |
 | Archive | Boolean | app | yes |
 | Read_Only | Boolean | app | no |
@@ -533,7 +532,7 @@ Every object this example creates, and every REQUIRED property of each (per ANSI
 | File_Access_Method | BACnetFileAccessMethod | stack | no |
 | Property_List | BACnetARRAY[N] of BACnetPropertyIdentifier | stack | no |
 
-### Trend Log 1 "Lilac" - T-VMT-I-B / T-ATR-B. T-ATR-B: Lilac reports BUFFER_READY intrinsically (BACnetStack_SetAlarmsAndEventsForObjectEnabled + SetIntrinsicBufferReadyAlgorithm, cl. 13.3.7) through Notification Class 1 (Crimson), notify type EVENT, every 30 new records (Notification_Threshold 30); the stack holds the event-reporting properties listed here and Event_State, which stays normal (BUFFER_READY notifies without a state change). Wire Test trend_retrieval_test.py. Enable, Stop_When_Full, Buffer_Size, Log_Buffer, Record_Count and Logging_Type are NOT stack defaults - they are genuinely held and served by the stack's Trend Log engine (BACnetStack_AddTrendLogObject + SetTrendLogTypeToPolled + SetTrendLogStartStopTime), marked accepted only because property-profile-reference.md's generic table does not know about this host-configuration API. Polls Analog Input 1 (Bronze) Present_Value every second. Log_Buffer is readable only via ReadRange (a plain ReadProperty is rejected with Error(OBJECT, READ_ACCESS_DENIED) - verified live). Record_Count climbs correctly (fixed cas-bacnet-stack#2051 - the Start_Time/Stop_Time window is now built from the same clock, UTC via gmtime, that the stack itself compares against, not local wall-clock) - live-verified: Record_Count climbed from 14 to 44 over 30 seconds. Total_Record_Count (145) is listed in Property_List and climbs with Record_Count (checked by hand at 64b2cfac5; the phase-1 'missing' note read property 322 by mistake - TODO.md). (The #2050 log flood is fixed.)
+### Trend Log 1 "Lilac" - T-VMT-I-B / T-ATR-B. T-ATR-B: Lilac reports BUFFER_READY intrinsically (BACnetStack_SetAlarmsAndEventsForObjectEnabled + SetIntrinsicBufferReadyAlgorithm, cl. 13.3.7) through Notification Class 1 (Crimson), notify type EVENT, every 30 new records (Notification_Threshold 30); the stack holds the event-reporting properties listed here and Event_State, which stays normal (BUFFER_READY notifies without a state change). Wire Test trend_retrieval_test.py. Enable, Stop_When_Full, Buffer_Size, Log_Buffer, Record_Count and Logging_Type are NOT stack defaults - they are genuinely held and served by the stack's Trend Log engine (BACnetStack_AddTrendLogObject + SetTrendLogTypeToPolled + SetTrendLogStartStopTime). Polls Analog Input 1 (Bronze) Present_Value every second. Log_Buffer is readable only via ReadRange (a plain ReadProperty is rejected with Error(OBJECT, READ_ACCESS_DENIED)). Record_Count climbs once a second: the Start_Time/Stop_Time window is built from the clock the stack compares it against (UTC, via gmtime). Total_Record_Count (145) is listed in Property_List and climbs with Record_Count.
 
 | Property | Datatype | Served by | Writable |
 |---|---|---|:---:|
@@ -561,7 +560,7 @@ Every object this example creates, and every REQUIRED property of each (per ANSI
 | Event_Detection_Enable *(optional, enabled)* | Boolean | stack | no |
 | Property_List | BACnetARRAY[N] of BACnetPropertyIdentifier | stack | no |
 
-### Trend Log Multiple 1 "Magenta" - T-VMT-I-B / T-ATR-B. Enable, Stop_When_Full, Buffer_Size, Log_Buffer, Record_Count, Logging_Type and Log_Interval are NOT stack defaults - they are genuinely held and served by the stack's Trend Log Multiple engine (BACnetStack_AddTrendLogMultipleObject + AddLoggedObjectToTrendLogMultiple x3 + SetTrendLogTypeToPolled; read at 4238a39f: Buffer_Size 200, Logging_Type polled, Log_Interval 100, Stop_When_Full FALSE, Record_Count climbing), marked accepted only because the generic property profile does not know about this host-configuration API. Log_Buffer is readable only via ReadRange (a plain ReadProperty is rejected with READ_ACCESS_DENIED). Polls three points every second: Analog Input 1 (Bronze), Analog Value 1 (Diamond) and Analog Output 1 (Chartreuse) Present_Value. This is the example's working, live-verified polled-logging + ReadRange demonstration: Record_Count climbed from 0 to 150+ across several live runs, and ReadRange (RangeByPosition, first=1, count=5) returned real LogMultipleRecord entries. Total_Record_Count (145) is listed and climbs with Record_Count (checked by hand at 64b2cfac5). (The #2050 log flood is fixed.)
+### Trend Log Multiple 1 "Magenta" - T-VMT-I-B / T-ATR-B. Enable, Stop_When_Full, Buffer_Size, Log_Buffer, Record_Count, Logging_Type and Log_Interval are NOT stack defaults - they are genuinely held and served by the stack's Trend Log Multiple engine (BACnetStack_AddTrendLogMultipleObject + AddLoggedObjectToTrendLogMultiple x3 + SetTrendLogTypeToPolled: Buffer_Size 200, Logging_Type polled, Log_Interval 100, Stop_When_Full FALSE, Record_Count climbing). Log_Buffer is readable only via ReadRange (a plain ReadProperty is rejected with READ_ACCESS_DENIED). Polls three points every second: Analog Input 1 (Bronze), Analog Value 1 (Diamond) and Analog Output 1 (Chartreuse) Present_Value. ReadRange (RangeByPosition) returns LogMultipleRecord entries. Total_Record_Count (145) is listed and climbs with Record_Count.
 
 | Property | Datatype | Served by | Writable |
 |---|---|---|:---:|

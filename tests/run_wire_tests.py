@@ -8,10 +8,11 @@
 Two kinds of script:
 
   discovery_test.py               each starts the building controller itself (wiretest harness,
-  configuration_test.py           Python 3 standard library only). The last two play the Peer
+  configuration_test.py           Python 3 standard library only). The last two play the peer
   controller_test.py
   time_sync_test.py
   trend_retrieval_test.py
+  file_test.py
   rpm_fallback_test.py
   failure_mode_test.py            device 389002 on an ephemeral UDP port (bc_setup.HumidityPeer).
   sched_e_b_remote_peer.py        written against bacpypes3 (pip install -r tests/requirements.txt);
@@ -33,8 +34,9 @@ sys.path.insert(0, str(REPOSITORY))
 import wiretest  # noqa: E402  (the vendored harness at the repository root)
 
 SCRIPTS = ["discovery_test.py", "configuration_test.py", "controller_test.py", "failure_mode_test.py",
-           "time_sync_test.py", "trend_retrieval_test.py", "trend_log_write_test.py", "rpm_fallback_test.py"]
-# bacpypes3 scripts, run against a device this runner starts. Each plays its Peer on its own
+           "time_sync_test.py", "trend_retrieval_test.py", "trend_log_write_test.py", "rpm_fallback_test.py",
+           "file_test.py"]
+# bacpypes3 scripts, run against a device this runner starts. Each plays its peer on its own
 # fixed UDP port (sched_e_b_remote_peer.py: 47902 as device 389002; calendar_reference_check.py:
 # 47903), so --port must not be one of those.
 DEVICE_SCRIPTS = ["sched_e_b_remote_peer.py", "calendar_reference_check.py"]

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: CC0-1.0
 # Public-domain example code (CC0) - see ../LICENSE.
-"""The Failure Mode: the Peer the controller reads goes silent, then comes back.
+"""When it fails: the peer the controller reads goes silent, then comes back.
 
 A controller that alarms on and trends a value it reads from another device must not
 present that value as current once the other device stops answering. 135-2024 cl. 12.4.8
@@ -10,14 +10,14 @@ the BACnet device can determine and, if not, why") and cl. 12.4.6 (Status_Flags 
 "if the Reliability property is present and does not have a value of NO_FAULT_DETECTED") are
 the controller's way to say so.
 
-  - control: with the Peer answering, Diamond reports Reliability no-fault-detected and FAULT
+  - control: with the peer answering, Diamond reports Reliability no-fault-detected and FAULT
     clear;
-  - the Peer goes silent (answers nothing - a pulled cable): within the controller's
+  - the peer goes silent (answers nothing - a pulled cable): within the controller's
     comms-loss time (3 s) plus one poll, Diamond reports Reliability communication-failure
     and FAULT;
   - Present_Value still answers with the LAST GOOD value (41.5), not an error;
-  - the controller keeps trying the Peer while it is silent (it is not given up for good);
-  - the Peer answers again with a new reading: Reliability no-fault-detected, FAULT clear,
+  - the controller keeps trying the peer while it is silent (it is not given up for good);
+  - the peer answers again with a new reading: Reliability no-fault-detected, FAULT clear,
     and Diamond takes the new value (55.0).
 
     python3 tests/failure_mode_test.py [--exe build/BACnetExampleBBC] [--port 47838]
@@ -48,12 +48,12 @@ def main():
         peer.announce(args.port)
         healthy = setup.wait_until(lambda: diamond.health() == (NO_FAULT, False) and
                                    setup.close_to(diamond.value(), 41.5))
-        wiretest.record("control: Peer answering - Diamond = 41.5, Reliability no-fault-detected, FAULT clear",
+        wiretest.record("control: peer answering - Diamond = 41.5, Reliability no-fault-detected, FAULT clear",
                         healthy, f"Diamond = {diamond.value()!r}, {describe(diamond.health())}")
         if not healthy:
             return setup.finish(controller)
         # Stay healthy for longer than the comms-loss time: a timer that fires on a
-        # healthy Peer would pass the next check for the wrong reason.
+        # healthy peer would pass the next check for the wrong reason.
         time.sleep(setup.COMMS_LOSS_SECONDS + 1.0)
         wiretest.record("control: ... still no-fault-detected after the comms-loss time has passed",
                         diamond.health() == (NO_FAULT, False), describe(diamond.health()))
@@ -63,14 +63,14 @@ def main():
         peer.silent = True
         lost = setup.wait_until(lambda: diamond.health() == (COMMUNICATION_FAILURE, True))
         lost_after = time.monotonic() - silent_since
-        wiretest.record("Peer silent: Diamond reports Reliability communication-failure and FAULT", lost,
+        wiretest.record("peer silent: Diamond reports Reliability communication-failure and FAULT", lost,
                         f"{describe(diamond.health())} after {lost_after:.1f} s")
         reading = diamond.read(codec.PROPERTY_PRESENT_VALUE)
-        wiretest.record("Peer silent: Present_Value still answers with the last good value (41.5), not an error",
+        wiretest.record("peer silent: Present_Value still answers with the last good value (41.5), not an error",
                         reading.ok and setup.close_to(reading.value, 41.5), reading.describe())
         before = peer.requests_while_silent
         time.sleep(4.0)
-        wiretest.record("Peer silent: the controller keeps trying the Peer",
+        wiretest.record("peer silent: the controller keeps trying the peer",
                         peer.requests_while_silent > before,
                         f"{peer.requests_while_silent} requests arrived while silent ({before} before the last 4 s)")
 
@@ -78,9 +78,9 @@ def main():
         peer.humidity = 55.0
         peer.silent = False
         back = setup.wait_until(lambda: diamond.health() == (NO_FAULT, False))
-        wiretest.record("Peer back: Diamond Reliability no-fault-detected, FAULT clear", back,
+        wiretest.record("peer back: Diamond Reliability no-fault-detected, FAULT clear", back,
                         describe(diamond.health()))
-        wiretest.record("Peer back: Diamond takes the new reading (55.0)",
+        wiretest.record("peer back: Diamond takes the new reading (55.0)",
                         setup.wait_until(lambda: setup.close_to(diamond.value(), 55.0)),
                         f"Diamond = {diamond.value()!r}")
     finally:

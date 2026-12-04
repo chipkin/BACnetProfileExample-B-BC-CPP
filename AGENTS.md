@@ -6,9 +6,9 @@ Guidance for AI coding agents working in this repository. See
 
 ## What this project is
 
-A **tutorial** C++ example that implements **as much of** the BACnet **B-BC
-(Building Controller)** profile as the standard CAS BACnet Stack supports. It
-is the series' largest single example - combining commandable outputs,
+A **tutorial** C++ example that implements the BACnet **B-BC (Building
+Controller)** profile with the standard CAS BACnet Stack. It is the series'
+largest single example - combining commandable outputs,
 DeviceCommunicationControl, intrinsic alarming, a writable event-recipient
 list, time synchronisation, ReinitializeDevice, Backup and Restore, external-
 write scheduling (SCHED-E-B), and trending (Trend Log, Trend Log Multiple,
@@ -17,6 +17,13 @@ stack has, is documented in [TODO.md](TODO.md) and [TUTORIAL.md](TUTORIAL.md)
 - keep both honest and current. The top priority is that the code reads like
 a tutorial a customer can learn from and copy-paste. Favour clarity over
 cleverness.
+
+Where the code came from (for keeping the series in step - not for the code or
+the README): the commandable outputs follow B-SA-CPP, DeviceCommunicationControl
+B-ASC-CPP, the alarming, scheduling, time synchronisation and ReinitializeDevice
+B-AAC-CPP, and the external-write scheduling B-LS-CPP. Reading another device
+(section 9) uses the same own-socket pattern as B-OD-CPP. Trending and Backup and
+Restore were written here first.
 
 ## Layout
 
@@ -89,10 +96,7 @@ Input 1, `s` advance Schedule 1 (Saffron) to a transition right now.
   window MUST be built from the same clock the stack compares its own "now"
   against (UTC, via `gmtime`/`gmtime_s`) - not `localtime`/`localtime_s`,
   which silently blocks `Record_Count` from ever incrementing on any host not
-  in UTC (fixed, [cas-bacnet-stack#2051](https://github.com/chipkin/cas-bacnet-stack/issues/2051)).
-  The old log floods (#2050, #2381) are fixed at the pin. Both Trend Logs
-  lack the required `Total_Record_Count` at the pin - a stack defect,
-  `TODO.md`.
+  in UTC. Both Trend Logs list and serve the required `Total_Record_Count`.
 - **SCHED-E-B:** `BACnetStack_AddScheduleObjectPropertyReference` APPENDS
   every call - pass a `refDeviceInstance` other than this device's own to add
   a REMOTE target (this starts the stack's Device Address Binding for that
@@ -100,8 +104,8 @@ Input 1, `s` advance Schedule 1 (Saffron) to a transition right now.
   other by broadcast. To wire-test the remote write on one host, run
   `tests/sched_e_b_remote_peer.py`: it plays device 389002 and sends a
   unicast I-Am so the DAB resolves it. A write made before the peer is bound
-  is kept until it binds (stack #2343, fixed at the pin).
-- **DS-RP-A / DS-RPM-A (section 2e):** the example polls peer 389002's
+  is kept until it binds.
+- **DS-RP-A / DS-RPM-A (section 9):** the example polls peer 389002's
   Analog Input 1 into Analog Value 1 "Diamond" and decodes the ACKs in its own
   receive callback - the stack has no callback that delivers a
   ReadProperty-ACK's value. That is why `main.cpp` owns its `SimpleUDP`
@@ -126,20 +130,25 @@ Input 1, `s` advance Schedule 1 (Saffron) to a transition right now.
   (STARTBACKUP..ABORTRESTORE) as well as COLDSTART/WARMSTART.
 - An OPTIONAL property needs `BACnetStack_SetPropertyEnabled`, not just a
   `GetProperty*` callback branch - the stack checks whether a property is
-  enabled before it ever calls your callback. This example shipped that exact
-  bug once for the Device's `Description`. See TUTORIAL.md.
+  enabled before it ever calls your callback (the Device's `Description` is
+  the example). See TUTORIAL.md.
 - Match the surrounding code style: `const`-correct parameters, check every
   stack return value, keep `main.cpp` linear and well-commented.
 - **Never edit `common/` in this repo alone** - it is a vendored copy shared by
   every example in the series, with its own version (`COMMON_VERSION`) and
   changelog (`common/CHANGELOG.md`). To change it: edit, bump the version, add
   a changelog entry, then re-copy `common/` into every example repository.
+  Pending: this repo's `common/` adds `SimpleUDP6` and `SimpleSerial` (an
+  [Unreleased] entry in `common/CHANGELOG.md`) while `COMMON_VERSION` still
+  says 3.6.1; the series decides whether to bump and sweep it or keep the two
+  files local (chipkin/BACnetProfileExample-B-SS-CPP#24).
 
 ## How to verify a change
 
-The Wire Tests in `tests/` automate steps 2-3, the Profile Function
+The Wire Tests in `tests/` automate steps 2-3, what a B-BC is for
 (`controller_test.py`: reading the peer, the alarm on its value, the remote
-Schedule write), the Failure Mode (`failure_mode_test.py`) and the SCHED-E-B
+Schedule write), what happens when it fails (`failure_mode_test.py`), File 1
+(`file_test.py`) and the SCHED-E-B
 and Calendar checks (README "Wire Tests"): `python3 tests/run_wire_tests.py --exe
 build/BACnetExampleBBC` (bacpypes3 needed: `pip install -r tests/requirements.txt`).
 Run them after any change. Beyond them, verification is behavioural:

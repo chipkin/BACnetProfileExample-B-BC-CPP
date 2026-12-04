@@ -11,6 +11,67 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Updated to CAS BACnet Stack 6.x `83e04a2d` (6.1.2, 2026-12-02).
 - The tests now need `bacpypes3` 0.1.1 or later (was 0.0.100), the version CI already installs; `sched_e_b_remote_peer.py` and `calendar_reference_check.py` pass on it.
+- **README in the series order** (#25): "What is the B-BC profile?", the
+  device, the scenario (with what is simulated), what the example supports, the
+  rest; the data links are a part of Run. It no longer says the example
+  implements "most of" B-BC: every required BIBB is implemented.
+- **Links to the stack documentation on bacnetstack.com** (#25): the B-BC
+  profile page, every BIBB in the table, building the examples and presets
+  (with what `STACK_OPTION_PROFILE_B_BC` leaves out), troubleshooting and debug
+  logging, the new-device checklist, serving property values, the property
+  callbacks, the Network Port, the `BACnetStack_Tick()` lifecycle, the data
+  links, DeviceCommunicationControl, ReinitializeDevice, COV, alarms and
+  trends, acting as a client, XML/JSON payloads and the device clock. The
+  README's "What is BACnet?" points to the BACnet primer, and the profile table
+  links each profile to its bacnetstack.com page and no longer links private
+  stack issues.
+- **`main.cpp`** (#25): sections are numbered 1 to 11 by what they do (the old
+  1, 1b, 2, 2b-2e and 3), named after what they do in this profile, not the
+  example they came from. main() is about 150 lines (was about 1000): the setup
+  steps are named functions in section 10 (`OpenDataLink()`,
+  `RegisterCallbacks()`, `EnableServices()`, `AddSensorObjects()`,
+  `ConfigureAlarming()`, `AddScheduleAndCalendar()`, `AddTrendLogs()`, ...) and
+  the main loop's work is `ServiceDataLink()`, `RestartIfDue()` and
+  `HandleKey()`. The stack calls and their order are unchanged. The property
+  callback section is a short summary with a link.
+- **One password check** (chipkin/BACnetProfileExample-B-SS-CPP#24):
+  DeviceCommunicationControl uses `PasswordAccepted()`, as ReinitializeDevice
+  does, and the comment on an unset `errorCode` describes 6.1.2 (DCC answers
+  SECURITY / password-failure).
+- **Plain words, no internal material** (#25): feature tags, copy notes, history
+  notes, internal stack file names, private stack issue links and undefined
+  terms ("Peer", "Failure Mode", "Profile Function", "BACnet Surface",
+  "Simulation", "at the pin") are gone from the code, README, TUTORIAL, PICS,
+  `docs/objects.json`, TODO and the Wire Tests. Where the code came from is in
+  AGENTS.md. TODO.md lists only open items. `docs/plan.md` is removed.
+
+### Fixed
+
+- **File 1 `Modification_Date` follows the file** (#24, 135-2024 cl. 12.13.7).
+  It read a fixed 2026-01-01 00:00 whatever was written; it is now set when the
+  object is created and on every AtomicWriteFile (a restore too) and `File_Size`
+  write, from the device clock that `Local_Date` / `Local_Time` report.
+- **File 1 `File_Size` is writable** (#23, 135-2024 cl. 12.13.6). A WriteProperty
+  was refused with write-access-denied; a smaller value now truncates the file,
+  0 empties it, and a larger one extends it with zero octets up to 4096 octets
+  (more is refused with value-out-of-range). New Wire Test `tests/file_test.py`.
+- Schedule 1 was labelled SCHED-I-B in `main.cpp`; it is SCHED-E-B, as the
+  README and PICS say (#25). The File object was called "the B-ACC addition";
+  backup and restore is B-BC's own DM-BR-B (#25).
+- TUTORIAL's troubleshooting said a remote Schedule write made before the peer
+  is bound is dropped; it is kept and sent once the peer binds (#25).
+- The dead Network Port `APDU_Length` branch is removed: the stack answers it
+  for a BACnet/IP port (chipkin/BACnetProfileExample-B-SS-CPP#24). The stale
+  "undefined" Object_Name text now says a declined Object_Name reads back as
+  "Object <type>,<instance>".
+- `trend_log_write_test.py` checked that a refused write left
+  `Total_Record_Count` equal to the value read just before it; the count climbs
+  once a second, so the check failed when a record landed in between. It now
+  checks the count was not reset (it only climbs).
+- `trend_log_write_test.py` checked that a refused write left `Total_Record_Count`
+  equal to the value read just before it; the count climbs once a second, so the
+  check failed when a record landed in between. It now checks the count was not
+  reset (it only climbs).
 
 ## [1.3.1] - 2026-11-02
 
