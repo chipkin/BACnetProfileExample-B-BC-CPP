@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - Updated to CAS BACnet Stack 6.x `83e04a2d` (6.1.2, 2026-12-02).
+- The tests now need `bacpypes3` 0.1.1 or later (was 0.0.100), the version CI already installs; `sched_e_b_remote_peer.py` and `calendar_reference_check.py` pass on it.
 
 ## [1.3.1] - 2026-11-02
 
