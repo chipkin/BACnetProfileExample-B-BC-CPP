@@ -2541,7 +2541,7 @@ static uint16_t SendToUdp6(const uint8_t* message, const uint16_t messageLength,
 // Only an Original-Unicast-NPDU (0x0A) or Original-Broadcast-NPDU (0x0B) is ever copied
 // to the peer on another port; a Forwarded-NPDU (0x04, Annex J.4.5) and other stringless
 // broadcasts (an UnconfirmedEventNotification, for one) are not. Same rule as
-// IsStackChosenBroadcast() in common/CASExampleHelper.cpp (common/ 3.6.1).
+// IsStackChosenBroadcast() in common/CASExampleHelper.cpp.
 static bool IsStackChosenBroadcast(const uint8_t* message, const uint16_t length) {
     if (length < 6 || message[0] != 0x81 || (message[1] != 0x0A && message[1] != 0x0B)) {
         return false;
