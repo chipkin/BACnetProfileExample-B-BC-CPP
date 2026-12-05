@@ -215,12 +215,16 @@ priority 8: 75.0 from Monday 08:00, 20.0 otherwise, and 5.0 on every date in
 Calendar 1 "Cream" (December 25).
 
 1. **Control:** before any sync, `Local_Date` is the host's date.
-2. TimeSynchronization 2026-12-25 10:00 -> `Local_Date` 2026-12-25 and
+2. TimeSynchronization two minutes ahead of the host clock, inside Trend Log 1
+   "Lilac"'s ten-minute `Start_Time` / `Stop_Time` window -> Lilac logs a
+   time-change record of about +120 s (cl. 12.25.14) and stamps the records
+   after it with the synchronised time.
+3. TimeSynchronization 2026-12-25 10:00 -> `Local_Date` 2026-12-25 and
    `Local_Time` about 10:00; Cream TRUE; Saffron 5.0; Chartreuse 5.0 with
    `Priority_Array[8]` 5.0.
-3. TimeSynchronization Monday 2026-10-19 09:00 -> Cream FALSE; Saffron and
+4. TimeSynchronization Monday 2026-10-19 09:00 -> Cream FALSE; Saffron and
    Chartreuse 75.0.
-4. UTCTimeSynchronization Monday 2026-10-19 07:00 (`UTC_Offset` 0) ->
+5. UTCTimeSynchronization Monday 2026-10-19 07:00 (`UTC_Offset` 0) ->
    `Local_Time` about 07:00; Saffron and Chartreuse 20.0.
 
 Before 1.1.0's clock fix the device acknowledged both requests but kept the
