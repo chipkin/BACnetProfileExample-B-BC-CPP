@@ -7,8 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`--dcc-password <text>`** sets the DeviceCommunicationControl and
+  ReinitializeDevice password at start-up (default "", none required; it was
+  the `DCC_PASSWORD` constant in `main.cpp`). `--help` lists it; the device says
+  at start-up that a password is required, never what it is, and still warns
+  while there is none. New Wire Test `tests/dcc_test.py` covers it end to end;
+  `configuration_test.py` now checks `--help` lists it.
+
 ### Changed
 
+- `common/` updated to 3.7.0 (shared password check, `--help` hook).
+- `tests/discovery_test.py` describes its three named Network Port checks
+  instead of citing tracker issue numbers.
 - Updated to CAS BACnet Stack 6.x `83e04a2d` (6.1.2, 2026-12-02).
 - The tests now need `bacpypes3` 0.1.1 or later (was 0.0.100), the version CI already installs; `sched_e_b_remote_peer.py` and `calendar_reference_check.py` pass on it.
 - **README in the series order** (#25): "What is the B-BC profile?", the
@@ -35,8 +47,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `HandleKey()`. The stack calls and their order are unchanged. The property
   callback section is a short summary with a link.
 - **One password check** (chipkin/BACnetProfileExample-B-SS-CPP#24):
-  DeviceCommunicationControl uses `PasswordAccepted()`, as ReinitializeDevice
-  does, and the comment on an unset `errorCode` describes 6.1.2 (DCC answers
+  DeviceCommunicationControl and ReinitializeDevice both use
+  `CASExampleHelper::PasswordMatches()` (common/ 3.7.0; the local
+  `PasswordAccepted()` is gone), and the comment on an unset `errorCode` describes 6.1.2 (DCC answers
   SECURITY / password-failure).
 - **Plain words, no internal material** (#25): feature tags, copy notes, history
   notes, internal stack file names, private stack issue links and undefined

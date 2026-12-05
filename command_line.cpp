@@ -41,7 +41,10 @@ void PrintUsage(const char* appName, const char* appVersion) {
     printf("  --deviceID <n>          Device instance, 0..4194302. Default 389005.\n");
     printf("  --deviceName <text>     Device Object_Name, 1..255 bytes, no control characters.\n");
     printf("                          Default \"Chipkin Example B-BC\".\n");
-    printf("  --xml                   Print every received/sent message as XML (very verbose).\n");
+    printf("  --dcc-password <text>   The DeviceCommunicationControl and ReinitializeDevice password.\n");
+    printf("                          Default \"\" (no password required). It crosses the wire in\n");
+    printf("                          plaintext.\n");
+    printf("  --xml                  Print every received/sent message as XML (very verbose).\n");
     printf("\n");
     printf("BACnet/IP (--datalink ipv4) and BACnet/IPv6 (--datalink ipv6):\n");
     printf("  --port <n>              UDP port, 1..65535. Default 47808 (0xBAC0).\n");
@@ -127,7 +130,7 @@ const DataLinkOption DATA_LINK_OPTIONS[] = {
 // before this is asked)?
 bool IsKnownOption(const char* option) {
     if (strcmp(option, "--datalink") == 0 || strcmp(option, "--deviceID") == 0 || strcmp(option, "--deviceName") == 0 ||
-        strcmp(option, "--port") == 0) {
+        strcmp(option, "--dcc-password") == 0 || strcmp(option, "--port") == 0) {
         return true;
     }
     for (const DataLinkOption& dataLinkOption : DATA_LINK_OPTIONS) {
@@ -224,6 +227,9 @@ ParseResult ParseCommandLine(const int argc, char** argv, const char* appName, c
         } else if (strcmp(option, "--deviceName") == 0) {
             // Checked by CASExampleHelper::ParseDeviceNameArg in main(): a bad name
             // warns and keeps the default rather than stopping the device (1.2.0).
+        } else if (strcmp(option, "--dcc-password") == 0) {
+            // Read by CASExampleHelper::ParseDccPasswordArg in main(). Any text is a
+            // password; "" means none is required.
         } else if (strcmp(option, "--port") == 0) {
             if (!ParseNumber(value, 1, 65535, &number)) {
                 return Fail("--port \"%s\" is not a UDP port (1..65535)%s", value);

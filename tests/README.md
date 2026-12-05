@@ -11,7 +11,8 @@ building automation and control tasks") as this example performs it - reading a
 peer device (DS-RP-A, DS-RPM-A), acting on the reading (OutOfRange alarm),
 writing the peer (DS-WP-A, SCHED-E-B) - **what happens when it fails** (the
 peer goes silent), discovery (every listed property reads), the device clock,
-trending, File 1 and a stack-held Calendar driving a Schedule exception. Alarm
+trending, File 1, the DeviceCommunicationControl password and a stack-held
+Calendar driving a Schedule exception. Alarm
 notification and acknowledgement and the backup/restore sequence are still
 checked by hand (README "Verify").
 
@@ -20,7 +21,7 @@ checked by hand (README "Verify").
 Build the example (README "Build"), then from the repository root:
 
 ```bash
-python3 -m pip install -r tests/requirements.txt     # bacpypes3, for two of the eleven scripts
+python3 -m pip install -r tests/requirements.txt     # bacpypes3, for two of the twelve scripts
 python3 tests/run_wire_tests.py --exe build/BACnetExampleBBC
 ```
 
@@ -145,9 +146,25 @@ controller several times:
    unchanged.
 3. An empty or 256-byte `--deviceName` keeps the default with a warning; a
    255-byte one is kept whole.
-4. `--help` lists `--port`, `--deviceID`, `--deviceName` and `--xml`, and not
-   `--dcc-password` (the DeviceCommunicationControl password is a source
-   constant); `--xml` prints each frame as XML.
+4. `--help` lists `--port`, `--deviceID`, `--deviceName`, `--dcc-password` and
+   `--xml`; `--xml` prints each frame as XML.
+
+## `dcc_test.py` - the DeviceCommunicationControl password (DM-DCC-B, DM-RD-B)
+
+Python 3 standard library only. It starts the controller with
+`--dcc-password olive` (the default is "", no password required):
+
+1. The console says a password is required, and does not print it.
+2. **When it fails:** DCC `disable-initiation` with a wrong password, and with
+   none -> SECURITY / PASSWORD_FAILURE; the deprecated plain `disable` with the
+   right password -> SERVICES / SERVICE_REQUEST_DENIED (Protocol_Revision 30
+   refuses it); ReinitializeDevice WARMSTART with a wrong password -> SECURITY /
+   PASSWORD_FAILURE. The controller still answers a ReadProperty.
+3. `disable-initiation` with the right password -> SimpleACK and a console line;
+   a ReadProperty and a Who-Is are still answered (cl. 16.1.2: it stops
+   initiating, not answering).
+4. `enable` with the right password -> SimpleACK; it answers as before.
+5. Started without `--dcc-password`, an `enable` with no password is accepted.
 
 ## `trend_retrieval_test.py` - Trend Log 1 says when it has new records (T-ATR-B)
 

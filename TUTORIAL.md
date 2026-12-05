@@ -25,14 +25,16 @@ sections are numbered; `main()` (section 11) calls the setup steps of section
 strings in `GetPropertyCharString`).
 
 **Change the device identity before you ship** - vendor ID, vendor name, model
-name, description, firmware revision, device name, and the
-DeviceCommunicationControl password are all in the
+name, description, firmware revision and device name are all in the
 `CHANGE ALL OF THIS BEFORE YOU SHIP` block at the top of `main.cpp`, with a
 per-field note on each saying what to change it to. That block is the
 authoritative checklist; it is in the source rather than here so it cannot be
 skipped by someone who only reads the code. The full checklist for a new device is
 on bacnetstack.com:
 [New-device checklist](https://bacnetstack.com/documentation/getting-started/new-device-checklist/).
+The DeviceCommunicationControl / ReinitializeDevice password is set at start-up
+with `--dcc-password` (default none); in your product, set it from your own
+configuration.
 
 **THIS IS THE ONE THAT WILL BITE YOU.** `Object_Name` must be unique across the
 whole BACnet internetwork. `DEVICE_NAME` ("Chipkin Example B-BC") is only the

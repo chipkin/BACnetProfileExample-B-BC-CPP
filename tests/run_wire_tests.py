@@ -9,6 +9,7 @@ Two kinds of script:
 
   discovery_test.py               each starts the building controller itself (wiretest harness,
   configuration_test.py           Python 3 standard library only). The last two play the peer
+  dcc_test.py
   controller_test.py
   time_sync_test.py
   trend_retrieval_test.py
@@ -33,7 +34,7 @@ sys.path.insert(0, str(REPOSITORY))
 
 import wiretest  # noqa: E402  (the vendored harness at the repository root)
 
-SCRIPTS = ["discovery_test.py", "configuration_test.py", "controller_test.py", "failure_mode_test.py",
+SCRIPTS = ["discovery_test.py", "configuration_test.py", "dcc_test.py", "controller_test.py", "failure_mode_test.py",
            "time_sync_test.py", "trend_retrieval_test.py", "trend_log_write_test.py", "rpm_fallback_test.py",
            "file_test.py"]
 # bacpypes3 scripts, run against a device this runner starts. Each plays its peer on its own

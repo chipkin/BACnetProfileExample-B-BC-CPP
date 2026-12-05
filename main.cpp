@@ -98,8 +98,8 @@
 // with a Weekly_Schedule transition for right now. To fire an alarm, drive the
 // peer's Analog Input 1 above 90 or below 10; m = MS/TP counters (--datalink
 // mstp). Command line: --datalink ipv4|ipv6|mstp|sc, --port <n>, --deviceID <n>,
-// --deviceName <text> and each data link's own options - run with --help for
-// the list (command_line.cpp).
+// --deviceName <text>, --dcc-password <text>, --xml and each data link's own
+// options - run with --help for the list (command_line.cpp).
 //
 // Most of the plumbing (keyboard, frame logging, time) lives in
 // common/CASExampleHelper so this file can stay focused on the BACnet logic. The
@@ -201,17 +201,18 @@ static const char* MODEL_NAME = "CAS BACnet Stack Example - B-BC";
 
 // DeviceCommunicationControl password. A management station may include a password
 // with a DeviceCommunicationControl (or ReinitializeDevice) request; the device
-// accepts the command only if it matches. Set to NULL/empty to accept any request
-// (no password required). Change this to your device's secret before shipping -
-// it crosses the wire in PLAINTEXT, so treat it as a guard against accidents,
-// not a security boundary.
+// accepts the command only if it matches. Empty = accept any request (no password
+// required). The default is empty; `--dcc-password <text>` sets it at start-up
+// (main() below). It crosses the wire in PLAINTEXT - a guard against accidents, not
+// a security boundary. In your product, set it from your own configuration.
 //
-// It is EMPTY here on purpose, so a test client can try every service, and the
+// The default is EMPTY on purpose, so a test client can try every service, and the
 // device prints a warning at every start while it is. On BACnet/SC it matters
 // more: ReinitializeDevice ACTIVATE_CHANGES is how a client installs the
 // certificates it wrote to the certificate File objects, so with no password
 // any peer on the hub can replace this device's certificates.
-static const char* DCC_PASSWORD = "";  // "" = no password required
+static const char* DEFAULT_DCC_PASSWORD = "";  // "" = no password required
+static const char* g_dccPassword = DEFAULT_DCC_PASSWORD;
 
 // Firmware_Revision (Device object property 44) is the CAS BACnet Stack's
 // version, not this example's own; main() fills it in once the stack is loaded.
@@ -1586,28 +1587,6 @@ bool SetPropertyBool(const uint32_t deviceInstance, const uint16_t objectType,
 // password-failure.
 // -----------------------------------------------------------------------------
 
-// The password check both services share. A device with no configured password
-// (DCC_PASSWORD == "") accepts any request. The stack hands over the password
-// with its length; compare the length first, then the bytes - never strcmp a
-// BACnet CharacterString, which may legitimately contain a NUL. The byte loop
-// does not stop at the first wrong byte, but do not read it as a security
-// measure: the password crosses the wire in PLAINTEXT, so it is a guard against
-// accidents, not a security boundary. If you need real protection, use BACnet/SC.
-static bool PasswordAccepted(const char* password, uint32_t passwordLength) {
-    const uint32_t requiredLength = (uint32_t)strlen(DCC_PASSWORD);
-    if (requiredLength == 0) {
-        return true; // no password required
-    }
-    if (password == NULL || passwordLength != requiredLength) {
-        return false;
-    }
-    unsigned diff = 0;
-    for (uint32_t i = 0; i < requiredLength; ++i) {
-        diff |= (unsigned)((unsigned char)password[i] ^ (unsigned char)DCC_PASSWORD[i]);
-    }
-    return diff == 0;
-}
-
 // DeviceCommunicationControl (DM-DCC-B).
 //
 //   enableDisable: 0 = enable (resume), 1 = disable (stop initiating AND
@@ -1630,8 +1609,9 @@ bool DeviceCommunicationControl(const uint32_t deviceInstance, const uint8_t ena
         return false;
     }
     // On a mismatch, password-failure: the stack pairs that code with Error Class
-    // SECURITY (clause 16.1.1.3.1).
-    if (!PasswordAccepted(password, passwordLength)) {
+    // SECURITY (clause 16.1.1.3.1). The password crosses the wire in plaintext:
+    // a guard against accidents, not a security boundary.
+    if (!CASExampleHelper::PasswordMatches(password, passwordLength, g_dccPassword)) {
         printf("DeviceCommunicationControl: REJECTED (password failure)\n");
         *errorCode = ERROR_CODE_PASSWORD_FAILURE;
         return false;
@@ -1673,7 +1653,8 @@ bool ReinitializeDevice(const uint32_t deviceInstance, const uint32_t reinitiali
         *errorCode = ERROR_CODE_OPTIONAL_FUNCTIONALITY_NOT_SUPPORTED;
         return false;
     }
-    if (!PasswordAccepted(password, passwordLength)) {
+    // Same password as DeviceCommunicationControl; it crosses the wire in plaintext.
+    if (!CASExampleHelper::PasswordMatches(password, passwordLength, g_dccPassword)) {
         printf("ReinitializeDevice: REJECTED (password failure)\n");
         *errorCode = ERROR_CODE_PASSWORD_FAILURE;
         return false;
@@ -3721,8 +3702,13 @@ int main(int argc, char** argv) {
     g_deviceInstance = g_options.deviceInstance;
     // --deviceName: a bad name warns and keeps the default (command_line.cpp lets it through).
     g_deviceName = CASExampleHelper::ParseDeviceNameArg(argc, argv, DEVICE_NAME);
+    g_dccPassword = CASExampleHelper::ParseDccPasswordArg(argc, argv, DEFAULT_DCC_PASSWORD);
     CASExampleHelper::ParseXmlLogArg(argc, argv); // --xml: dump every RX/TX frame as XML instead of one line (off by default)
     CASExampleHelper::PrintVersion(APP_NAME, APP_VERSION);
+    if (g_dccPassword[0] != '\0') {
+        // Say THAT a password is set, never what it is.
+        printf("FYI: DeviceCommunicationControl and ReinitializeDevice require a password (--dcc-password).\n");
+    }
     printf("FYI: Data link: %s (Network Port %u). Run with --help for the others.\n",
            DataLinkName(g_options.dataLink), ActiveNetworkPortInstance());
 
@@ -3782,13 +3768,13 @@ int main(int argc, char** argv) {
 
     printf("FYI: Device %u (\"%s\") ready. Vendor ID %u. Press 'h' for help.\n",
            g_deviceInstance, g_deviceName, VENDOR_IDENTIFIER);
-    // The tutorial ships with no password so every client can try the
+    // The tutorial starts with no password so every client can try the
     // DM-DCC-B / DM-RD-B services. Say so, every start: on BACnet/SC that
     // password is all that stands between any peer on the hub and rewriting
     // and activating this device's certificate Files.
-    if (DCC_PASSWORD == NULL || DCC_PASSWORD[0] == '\0') {
-        printf("Warning: no DeviceCommunicationControl / ReinitializeDevice password (DCC_PASSWORD in main.cpp "
-               "is empty): any BACnet client can silence or restart this device%s. Set one before using it "
+    if (g_dccPassword[0] == '\0') {
+        printf("Warning: no DeviceCommunicationControl / ReinitializeDevice password (--dcc-password not "
+               "given): any BACnet client can silence or restart this device%s. Set one before using it "
                "outside a test bench.\n",
                g_options.dataLink == DataLink::SC ? ", or replace and activate its BACnet/SC certificates" : "");
     }

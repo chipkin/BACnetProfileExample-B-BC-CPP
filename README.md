@@ -27,7 +27,7 @@ hub). Only one runs at a time - see [Data links](#data-links).
 
 > **Versions:** this document describes **example v1.3.1**, built and verified
 > against **CAS BACnet Stack 6.0.23** (`6.x` @ `1e7dffe2b`), at
-> **Protocol_Revision 30**, with the vendored `common/` helper at **v3.6.1**.
+> **Protocol_Revision 30**, with the vendored `common/` helper at **v3.7.0**.
 > Running the example prints all three - if what it prints disagrees with this
 > line, trust the program and check `CHANGELOG.md`.
 
@@ -177,7 +177,7 @@ Input 1 and Multi-state Input 1 are constants) and the local outputs
 | (Un)ConfirmedEventNotification | Sends alarm/event notifications for Diamond to Crimson's recipients (AE-N-I-B). |
 | AcknowledgeAlarm | Accepts an acknowledgement for Diamond's alarm (AE-ACK-B). |
 | GetEventInformation | Reports active events (AE-INFO-B). |
-| DeviceCommunicationControl | Accepts `disable-initiation` / `enable`, optionally password-gated (DM-DCC-B). No password by default (`DCC_PASSWORD` in `main.cpp`); the device warns at start-up while it is empty. |
+| DeviceCommunicationControl | Accepts `disable-initiation` / `enable`, optionally password-gated (DM-DCC-B). No password by default; `--dcc-password` sets one, and the device warns at start-up while there is none (Wire Test `dcc_test.py`). |
 | ReinitializeDevice | Accepts COLDSTART/WARMSTART plus the five backup/restore states (DM-RD-B / DM-BR-B), and ACTIVATE_CHANGES (pending Network Port writes; on `--datalink sc`, newly written certificates). |
 | TimeSynchronization / UTCTimeSynchronization | Accepts a time sync request (DM-TS-B / DM-UTC-B). |
 | AtomicReadFile / AtomicWriteFile | Reads and writes File 1 "Ivory" (DM-BR-B). Its `File_Size` is writable: a smaller value truncates the file, 0 empties it, a larger one extends it with zero octets. |
@@ -339,7 +339,7 @@ Expected output:
 ```
 BACnet B-BC (Building Controller) Example - C++ v1.3.1
 CAS BACnet Stack version: 6.0.23.0
-Common helper (common/) version: 3.6.1
+Common helper (common/) version: 3.7.0
 FYI: Data link: BACnet/IP (Network Port 1). Run with --help for the others.
 FYI: Listening for BACnet/IP on UDP port 47808 (Network Port 1).
 TX 21 bytes to 192.168.3.255:47808 (broadcast) (Network Port 1) - Unconfirmed: I-Am
@@ -370,6 +370,7 @@ data links see [Data links](#data-links).
 | `--datalink <name>` | `ipv4` | `ipv4` (BACnet/IP), `ipv6` (BACnet/IPv6), `mstp` (MS/TP) or `sc` (BACnet/SC). |
 | `--deviceID <n>` | `389005` | The device's BACnet instance number (BACnet requires this to be configurable). |
 | `--deviceName <text>` | `Chipkin Example B-BC` | The Device object's `Object_Name`, 1..255 bytes, no control characters. It must be unique across the BACnet internetwork, so give every unit its own (BACnet requires it to be configurable, like the instance). An invalid value prints a warning and keeps the default. |
+| `--dcc-password <text>` | `""` (none) | The DeviceCommunicationControl and ReinitializeDevice password. With none, any client can silence or restart the device, and it warns at start-up. It crosses the wire in plaintext. |
 | `--port <n>` | `47808` | `ipv4`, `ipv6`: the UDP port. |
 | `--interface <index>` | every interface | `ipv6`: join the multicast group on this interface only, and take the IPv6 address from it. |
 | `--mstp-port <name>` | (required) | `mstp`: the RS-485 adapter's serial port - `COM3`, `/dev/ttyUSB0`. |
@@ -601,6 +602,11 @@ outside, as a real controller would. Several also play the peer device 389002.
   WriteProperty of `Object_Name` is refused; an empty or 256-byte name keeps the
   default with a warning, a 255-byte one is kept whole; `--help` lists exactly
   the options the example reads. Python 3 standard library only.
+- `tests/dcc_test.py` - started with `--dcc-password`: DeviceCommunicationControl
+  and ReinitializeDevice with a wrong or no password are refused (SECURITY /
+  PASSWORD_FAILURE); `disable-initiation` with the right one is accepted and the
+  device still answers; `enable` restores it. Without `--dcc-password`, no
+  password is required. Python 3 standard library only.
 - `tests/time_sync_test.py` - TimeSynchronization and UTCTimeSynchronization set
   the device clock: `Local_Date` / `Local_Time` follow, and with them Calendar 1
   and Schedule 1 (DM-TS-B, DM-UTC-B). Python 3 standard library only.
@@ -638,7 +644,7 @@ outside, as a real controller would. Several also play the peer device 389002.
   and checks Cream -> Saffron -> Chartreuse, then restores it.
 
 The last two use bacpypes3 (`pip install -r tests/requirements.txt`).
-`tests/run_wire_tests.py` runs all eleven, starting a fresh device for each:
+`tests/run_wire_tests.py` runs all twelve, starting a fresh device for each:
 
 ```bash
 python3 tests/run_wire_tests.py --exe build/BACnetExampleBBC          # Linux/macOS

@@ -73,9 +73,13 @@ able to build it with the two commands above.
 ## Run
 
 ```bash
-./build/BACnetExampleBBC [--port 47808] [--deviceID 389005] [--deviceName "Chipkin Example B-BC"]   # Linux/macOS
-.\build\Release\BACnetExampleBBC.exe [--port 47808] [--deviceID 389005] [--deviceName "Chipkin Example B-BC"]   # Windows
+./build/BACnetExampleBBC [--port 47808] [--deviceID 389005] [--deviceName "Chipkin Example B-BC"] [--dcc-password <text>] [--xml]   # Linux/macOS
+.\build\Release\BACnetExampleBBC.exe [--port 47808] [--deviceID 389005] [--deviceName "Chipkin Example B-BC"] [--dcc-password <text>] [--xml]   # Windows
 ```
+
+`--dcc-password` (default "", none required) is the DeviceCommunicationControl
+and ReinitializeDevice password. `--datalink` and each data link's own options
+are in `--help` (`command_line.cpp`, which must list every option it reads).
 
 Interactive keys while running: `h` help, `q` quit, up/down nudge Analog
 Input 1, `s` advance Schedule 1 (Saffron) to a transition right now.
@@ -138,17 +142,15 @@ Input 1, `s` advance Schedule 1 (Saffron) to a transition right now.
   every example in the series, with its own version (`COMMON_VERSION`) and
   changelog (`common/CHANGELOG.md`). To change it: edit, bump the version, add
   a changelog entry, then re-copy `common/` into every example repository.
-  Pending: this repo's `common/` adds `SimpleUDP6` and `SimpleSerial` (an
-  [Unreleased] entry in `common/CHANGELOG.md`) while `COMMON_VERSION` still
-  says 3.6.1; the series decides whether to bump and sweep it or keep the two
-  files local (chipkin/BACnetProfileExample-B-SS-CPP#24).
+  `SimpleUDP6` (`--datalink ipv6`) and `SimpleSerial` (`--datalink mstp`),
+  written here first, are part of the series' `common/` since 3.7.0.
 
 ## How to verify a change
 
 The Wire Tests in `tests/` automate steps 2-3, what a B-BC is for
 (`controller_test.py`: reading the peer, the alarm on its value, the remote
 Schedule write), what happens when it fails (`failure_mode_test.py`), File 1
-(`file_test.py`) and the SCHED-E-B
+(`file_test.py`), the `--dcc-password` (`dcc_test.py`) and the SCHED-E-B
 and Calendar checks (README "Wire Tests"): `python3 tests/run_wire_tests.py --exe
 build/BACnetExampleBBC` (bacpypes3 needed: `pip install -r tests/requirements.txt`).
 Run them after any change. Beyond them, verification is behavioural:
