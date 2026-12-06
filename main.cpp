@@ -187,7 +187,7 @@ static const char* g_deviceName = DEVICE_NAME; // --deviceName, or the default
 // Keep it under the stack's character-string limit (256 characters on a full
 // build, 64 with STACK_OPTION_TARGET_EMBEDDED): see ReturnCharacterString().
 static const char* DEVICE_DESCRIPTION =
-    "Chipkin CAS BACnet Stack example - B-BC (Building Controller) profile, "
+    "Chipkin CAS BACnet Stack example - B-BC (Building Controller) profile. "
     "Demonstrates DS-RP/RPM/WP/WPM-A/B, intrinsic "
     "alarming, SCHED-E-B, trending, DM-DCC-B, DM-TS-B/UTC-B, DM-RD-B, and "
     "DM-BR-B.";

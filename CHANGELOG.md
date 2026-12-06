@@ -68,6 +68,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   loop.
 - CI: the checkout no longer leaves the access token in `.git/config`
   (`persist-credentials: false`).
+- docs/PICS.md gives Firmware Revision 6.1.2.0, the stack this example is built
+  on.
 
 ### Fixed
 
@@ -106,6 +108,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the Trend Logs this means their records are stamped with the synchronised
   time, and a sync now writes the time-change record (cl. 12.25.14) it did not
   write before.
+- **The VeriBACnet project matches this build again**, so its 7.1.1 and 7.1.3
+  pass (they failed). The device snapshot is re-captured; the EPICS and IUT
+  description give Firmware_Revision 6.1.2.0 (they had 6.0.23.0), and the EPICS
+  lists the Network Port's BBMD_Accept_FD_Registrations,
+  BBMD_Broadcast_Distribution_Table and BBMD_Foreign_Device_Table, which stack
+  6.1.2 lists on every BACnet/IP port it can make a BBMD (Table 12-71.3,
+  footnote 4).
+- The Device's Description reads "profile. Demonstrates" again; the 2026-12-03
+  fixes had left "profile, Demonstrates". The VeriBACnet EPICS has it, and gives
+  File 1's Modification_Date as "?": the example sets it from the device clock
+  at start-up.
 
 ## [1.3.1] - 2026-11-02
 

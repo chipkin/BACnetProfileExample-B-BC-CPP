@@ -210,9 +210,9 @@ apdu-segment-timeout: 5000
 apdu-timeout: 10000
 application-software-version: "1.3.1"
 daylight-savings-status: ?
-description: "Chipkin CAS BACnet Stack example - B-BC (Building Controller) profile, the series capstone. Demonstrates DS-RP/RPM/WP/WPM-A/B, intrinsic alarming, SCHED-E-B, trending, DM-DCC-B, DM-TS-B/UTC-B, DM-RD-B, and DM-BR-B."
+description: "Chipkin CAS BACnet Stack example - B-BC (Building Controller) profile. Demonstrates DS-RP/RPM/WP/WPM-A/B, intrinsic alarming, SCHED-E-B, trending, DM-DCC-B, DM-TS-B/UTC-B, DM-RD-B, and DM-BR-B."
 device-address-binding: ?
-firmware-revision: "6.0.23.0"
+firmware-revision: "6.1.2.0"
 local-date: ?
 local-time: ?
 max-apdu-length-accepted: 1476
@@ -246,7 +246,7 @@ archive: FALSE W
 file-access-method: STREAM-ACCESS
 file-size: 0
 file-type: "application/octet-stream"
-modification-date: {{2026, 1, 1, 4}, {0, 0, 0, 0}}
+modification-date: ?
 read-only: FALSE
 },
 {
@@ -361,6 +361,9 @@ ip-dns-server: "host-specific (not recorded)"
 bacnet-ip-mode: NORMAL
 ip-subnet-mask: "host-specific (not recorded)"
 bacnet-ip-udp-port: 47838
+bbmd-accept-fd-registrations: FALSE
+bbmd-broadcast-distribution-table: {}
+bbmd-foreign-device-table: {}
 changes-pending: FALSE
 command: IDLE
 fd-bbmd-address: "host-specific (not recorded)"
