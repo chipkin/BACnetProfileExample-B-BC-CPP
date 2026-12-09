@@ -70,6 +70,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`persist-credentials: false`).
 - docs/PICS.md gives Firmware Revision 6.1.2.0, the stack this example is built
   on.
+- TODO.md records the BACnet/SC bench check of 2026-12-09 on stack 6.1.2,
+  against the B-SCHUB example as primary and failover hub: the CARI request,
+  signing and import, the connection, reads through the hub, replacing the
+  operational certificate over BACnet (and refusing a bad one),
+  GENERATE_CSR_FILE and failover all work. Writing the issuer certificates
+  (Files 3 and 4) is still unchecked.
 
 ### Fixed
 

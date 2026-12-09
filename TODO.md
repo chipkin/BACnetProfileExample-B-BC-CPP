@@ -43,16 +43,39 @@ Test passes.
 - A USB serial adapter reports a write as done when the USB transfer completes,
   a little before the adapter's UART has sent the last octet. Not measured; if a
   station misses replies at high baud rates, look here first.
-- The BACnet/SC certificate procedures over BACnet (AtomicWriteFile to Files
-  2-4, then ReinitializeDevice ACTIVATE_CHANGES; Network Port Command
-  GENERATE_CSR_FILE), the BACnet/SC failover hub, and writing File_Size of the
-  certificate Files 2-4: the code is there, but none was exercised against this
-  example, so `docs/objects.json` lists no writable property for Files 2-5.
+- Writing the BACnet/SC issuer certificates (Files 3 and 4) over BACnet. The
+  rest of the certificate procedures was checked on 2026-12-09 (see below);
+  until Files 3 and 4 are, `docs/objects.json` lists no writable property for
+  Files 2-5.
 - Writing the MS/TP port's Max_Master / Max_Info_Frames and activating them.
 - MS/TP at baud rates other than 38400 on the wire.
-- The `ipv6`, `mstp` and `sc` data links and Linux were last checked at an
-  earlier stack version (release 1.3.0); `ipv4` on Windows is checked on every
-  Wire Test run.
+- The `ipv6` and `mstp` data links and Linux were last checked at an earlier
+  stack version (release 1.3.0); `ipv4` on Windows is checked on every Wire
+  Test run.
+
+**BACnet/SC, checked by hand on 2026-12-09** (stack 6.1.2, Windows, a build
+with BACnet/SC), with the B-SCHUB example as the primary and failover hubs and
+a bacpypes3 client on the hub (B-SCHUB's `tests/sc/sc_client.py`):
+
+- The first start writes `node-cari-request.zip` and stops;
+  `tools/sign_cari_request.py` signs it with B-SCHUB's demo CA;
+  `--import-cari` installs the response; the device connects to the hub and
+  answers Who-Is through it.
+- Every property in every object's Property_List reads (`Log_Buffer` gives
+  read-access-denied, as it should: it is ReadRange-only). Network Port 4's
+  hub URIs, hub connection statuses and certificate File references read
+  correctly.
+- File 2 (operational certificate): AtomicReadFile returns the installed
+  certificate. File_Size 0 then AtomicWriteFile stages a new one, and
+  ReinitializeDevice ACTIVATE_CHANGES installs it; the device reconnects to the
+  hub with it. A non-certificate is refused (invalid-configuration-data) and
+  nothing on disk changes; Network Port Command DISCARD_CHANGES drops it.
+- Network Port Command GENERATE_CSR_FILE puts a request for a new key in File 5.
+  The device stays connected with the old key until the certificate for the
+  new one is written to File 2 and activated, then reconnects with it.
+- Failover: with the primary hub stopped, the device connects to the failover
+  hub (SC_Hub_Connector_State connected-to-failover, the primary's status
+  records the connect error). When the primary hub is back, it returns to it.
 
 ## 5. Known limitations
 
