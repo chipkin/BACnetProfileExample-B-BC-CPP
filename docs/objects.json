@@ -193,7 +193,7 @@
       "name": "Operational Certificate",
       "app": ["Object_Name", "File_Type", "File_Size", "Modification_Date", "Archive", "Read_Only"],
       "enabled": [],
-      "writable": [],
+      "writable": ["File_Size"],
       "accepted": ["Event_State"],
       "note": "--datalink sc only: a BACnet/SC certificate file in --sc-cert-dir (PEM, File_Type application/x-pem-file; Modification_Date from the file on disk; Archive false). Written with AtomicWriteFile: a new certificate is staged, and ReinitializeDevice ACTIVATE_CHANGES checks it and puts it in place - or refuses it, changing nothing, if it would leave the device unable to connect"
     },
@@ -203,7 +203,7 @@
       "name": "Issuer Certificate 1",
       "app": ["Object_Name", "File_Type", "File_Size", "Modification_Date", "Archive", "Read_Only"],
       "enabled": [],
-      "writable": [],
+      "writable": ["File_Size"],
       "accepted": ["Event_State"],
       "note": "--datalink sc only: a BACnet/SC certificate file in --sc-cert-dir (PEM, File_Type application/x-pem-file; Modification_Date from the file on disk; Archive false). Written with AtomicWriteFile: a new certificate is staged, and ReinitializeDevice ACTIVATE_CHANGES checks it and puts it in place - or refuses it, changing nothing, if it would leave the device unable to connect"
     },
@@ -213,7 +213,7 @@
       "name": "Issuer Certificate 2",
       "app": ["Object_Name", "File_Type", "File_Size", "Modification_Date", "Archive", "Read_Only"],
       "enabled": [],
-      "writable": [],
+      "writable": ["File_Size"],
       "accepted": ["Event_State"],
       "note": "--datalink sc only: a BACnet/SC certificate file in --sc-cert-dir (PEM, File_Type application/x-pem-file; Modification_Date from the file on disk; Archive false). Written with AtomicWriteFile: a new certificate is staged, and ReinitializeDevice ACTIVATE_CHANGES checks it and puts it in place - or refuses it, changing nothing, if it would leave the device unable to connect"
     },

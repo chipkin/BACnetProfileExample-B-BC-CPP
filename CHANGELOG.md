@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **BACnet/SC issuer certificates (Files 3 and 4) checked over BACnet** on
+  stack 6.3.0: a bad issuer set is refused at ACTIVATE_CHANGES with nothing
+  changed, and a second CA, swapped issuers and the originals are accepted with
+  the device reconnecting each time. TODO.md records the check;
+  `docs/objects.json` and the PICS now list File_Size as writable on Files 2-4.
+- TODO.md names stack 6.3.0.
+
 ## [1.4.0] - 2026-12-09
 
 ### Added

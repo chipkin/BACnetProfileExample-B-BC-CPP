@@ -480,7 +480,7 @@ Every object this example creates, and every REQUIRED property of each (per ANSI
 | Object_Name | CharacterString | app | no |
 | Object_Type | BACnetObjectType | stack | no |
 | File_Type | CharacterString | app | no |
-| File_Size | Unsigned | app | no |
+| File_Size | Unsigned | app | yes |
 | Modification_Date | BACnetDateTime | app | no |
 | Archive | Boolean | app | no |
 | Read_Only | Boolean | app | no |
@@ -495,7 +495,7 @@ Every object this example creates, and every REQUIRED property of each (per ANSI
 | Object_Name | CharacterString | app | no |
 | Object_Type | BACnetObjectType | stack | no |
 | File_Type | CharacterString | app | no |
-| File_Size | Unsigned | app | no |
+| File_Size | Unsigned | app | yes |
 | Modification_Date | BACnetDateTime | app | no |
 | Archive | Boolean | app | no |
 | Read_Only | Boolean | app | no |
@@ -510,7 +510,7 @@ Every object this example creates, and every REQUIRED property of each (per ANSI
 | Object_Name | CharacterString | app | no |
 | Object_Type | BACnetObjectType | stack | no |
 | File_Type | CharacterString | app | no |
-| File_Size | Unsigned | app | no |
+| File_Size | Unsigned | app | yes |
 | Modification_Date | BACnetDateTime | app | no |
 | Archive | Boolean | app | no |
 | Read_Only | Boolean | app | no |
