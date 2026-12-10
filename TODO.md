@@ -1,6 +1,6 @@
 # TODO - B-BC: what is not yet done or not yet proven
 
-At v1.3.1, CAS BACnet Stack `6.x` @ `1e7dffe2b` (6.0.23). Re-check every entry
+At v1.4.0, CAS BACnet Stack `6.x` @ `343774c8d` (6.3.0). Re-check every entry
 whenever the stack version changes.
 
 Every BIBB B-BC requires works, and the Wire Tests ([`tests/`](tests/README.md))
@@ -43,10 +43,6 @@ Test passes.
 - A USB serial adapter reports a write as done when the USB transfer completes,
   a little before the adapter's UART has sent the last octet. Not measured; if a
   station misses replies at high baud rates, look here first.
-- Writing the BACnet/SC issuer certificates (Files 3 and 4) over BACnet. The
-  rest of the certificate procedures was checked on 2026-12-09 (see below);
-  until Files 3 and 4 are, `docs/objects.json` lists no writable property for
-  Files 2-5.
 - Writing the MS/TP port's Max_Master / Max_Info_Frames and activating them.
 - MS/TP at baud rates other than 38400 on the wire.
 - The `ipv6` and `mstp` data links and Linux were last checked at an earlier
@@ -73,6 +69,14 @@ a bacpypes3 client on the hub (B-SCHUB's `tests/sc/sc_client.py`):
 - Network Port Command GENERATE_CSR_FILE puts a request for a new key in File 5.
   The device stays connected with the old key until the certificate for the
   new one is written to File 2 and activated, then reconnects with it.
+- Files 3 and 4 (issuer certificates), checked on 2026-12-10 with stack 6.3.0:
+  AtomicReadFile returns the installed issuers. ACTIVATE_CHANGES refuses
+  (invalid-configuration-data), changing nothing on disk, a non-certificate,
+  issuers the operational certificate does not chain to, and two empty files;
+  DISCARD_CHANGES drops each. It accepts a second CA in File 4, the two issuers
+  swapped, and the originals put back; after each the device reconnects to the
+  hub and Files 3 and 4 read back what was written. File_Size is writable on
+  Files 2-4 (0 empties the staged copy), and `docs/objects.json` says so.
 - Failover: with the primary hub stopped, the device connects to the failover
   hub (SC_Hub_Connector_State connected-to-failover, the primary's status
   records the connect error). When the primary hub is back, it returns to it.
