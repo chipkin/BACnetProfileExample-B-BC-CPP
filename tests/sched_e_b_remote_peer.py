@@ -1,4 +1,4 @@
-"""Issue #6: prove Schedule 1's REMOTE reference (device 389002, AO 1) is written on the wire.
+"""Prove Schedule 1's REMOTE reference (device 389002, AO 1) is written on the wire.
 
 Acts as peer device 389002 with a commandable Analog Output 1 on its own UDP port, sends a
 unicast I-Am to the B-BC example so its Device Address Binding can resolve 389002 without a

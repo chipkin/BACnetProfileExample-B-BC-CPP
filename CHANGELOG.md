@@ -7,6 +7,129 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-09
+
+### Added
+
+- **`--dcc-password <text>`** sets the DeviceCommunicationControl and
+  ReinitializeDevice password at start-up (default "", none required; it was
+  the `DCC_PASSWORD` constant in `main.cpp`). `--help` lists it; the device says
+  at start-up that a password is required, never what it is, and still warns
+  while there is none. New Wire Test `tests/dcc_test.py` covers it end to end;
+  `configuration_test.py` now checks `--help` lists it.
+- `tests/time_sync_test.py` checks the Trend Log side of a time sync: a
+  TimeSynchronization two minutes ahead (inside Trend Log 1's logging window)
+  makes it log a time-change record of about +120 s and stamp the records after
+  it with the synchronised time.
+
+### Changed
+
+- `common/` updated to 3.7.0 (shared password check, `--help` hook).
+- `tests/discovery_test.py` describes its three named Network Port checks
+  instead of citing tracker issue numbers.
+- Updated to CAS BACnet Stack 6.x `343774c8` (6.3.0, 2026-12-09). The PICS
+  Firmware Revision is now 6.3.0.0, and the VeriBACnet project (device snapshot,
+  EPICS and IUT description) is re-captured from the 6.3.0 build.
+- The tests now need `bacpypes3` 0.1.1 or later (was 0.0.100), the version CI already installs; `sched_e_b_remote_peer.py` and `calendar_reference_check.py` pass on it.
+- **README in the series order** (#25): "What is the B-BC profile?", the
+  device, the scenario (with what is simulated), what the example supports, the
+  rest; the data links are a part of Run. It no longer says the example
+  implements "most of" B-BC: every required BIBB is implemented.
+- **Links to the stack documentation on bacnetstack.com** (#25): the B-BC
+  profile page, every BIBB in the table, building the examples and presets
+  (with what `STACK_OPTION_PROFILE_B_BC` leaves out), troubleshooting and debug
+  logging, the new-device checklist, serving property values, the property
+  callbacks, the Network Port, the `BACnetStack_Tick()` lifecycle, the data
+  links, DeviceCommunicationControl, ReinitializeDevice, COV, alarms and
+  trends, acting as a client, XML/JSON payloads and the device clock. The
+  README's "What is BACnet?" points to the BACnet primer, and the profile table
+  links each profile to its bacnetstack.com page and no longer links private
+  stack issues.
+- **`main.cpp`** (#25): sections are numbered 1 to 11 by what they do (the old
+  1, 1b, 2, 2b-2e and 3), named after what they do in this profile, not the
+  example they came from. main() is about 150 lines (was about 1000): the setup
+  steps are named functions in section 10 (`OpenDataLink()`,
+  `RegisterCallbacks()`, `EnableServices()`, `AddSensorObjects()`,
+  `ConfigureAlarming()`, `AddScheduleAndCalendar()`, `AddTrendLogs()`, ...) and
+  the main loop's work is `ServiceDataLink()`, `RestartIfDue()` and
+  `HandleKey()`. The stack calls and their order are unchanged. The property
+  callback section is a short summary with a link.
+- **One password check** (chipkin/BACnetProfileExample-B-SS-CPP#24):
+  DeviceCommunicationControl and ReinitializeDevice both use
+  `CASExampleHelper::PasswordMatches()` (common/ 3.7.0; the local
+  `PasswordAccepted()` is gone), and the comment on an unset `errorCode` describes 6.1.2 (DCC answers
+  SECURITY / password-failure).
+- **Plain words, no internal material** (#25): feature tags, copy notes, history
+  notes, internal stack file names, private stack issue links and undefined
+  terms ("Peer", "Failure Mode", "Profile Function", "BACnet Surface",
+  "Simulation", "at the pin") are gone from the code, README, TUTORIAL, PICS,
+  `docs/objects.json`, TODO and the Wire Tests. Where the code came from is in
+  AGENTS.md. TODO.md lists only open items. `docs/plan.md` is removed.
+- `wiretest/` (the series' shared test harness) updated from 0.6.0 to 0.7.0. It
+  only adds helpers; the Wire Tests are unchanged.
+- Each service is enabled with its own `BACnetStack_SetServiceEnabled` call and
+  error message, as in the series template (B-SS-CPP), instead of a table and a
+  loop.
+- CI: the checkout no longer leaves the access token in `.git/config`
+  (`persist-credentials: false`).
+- docs/PICS.md gives Firmware Revision 6.1.2.0, the stack this example is built
+  on.
+- TODO.md records the BACnet/SC bench check of 2026-12-09 on stack 6.1.2,
+  against the B-SCHUB example as primary and failover hub: the CARI request,
+  signing and import, the connection, reads through the hub, replacing the
+  operational certificate over BACnet (and refusing a bad one),
+  GENERATE_CSR_FILE and failover all work. Writing the issuer certificates
+  (Files 3 and 4) is still unchecked.
+
+### Fixed
+
+- **File 1 `Modification_Date` follows the file** (#24, 135-2024 cl. 12.13.7).
+  It read a fixed 2026-01-01 00:00 whatever was written; it is now set when the
+  object is created and on every AtomicWriteFile (a restore too) and `File_Size`
+  write, from the device clock that `Local_Date` / `Local_Time` report.
+- **File 1 `File_Size` is writable** (#23, 135-2024 cl. 12.13.6). A WriteProperty
+  was refused with write-access-denied; a smaller value now truncates the file,
+  0 empties it, and a larger one extends it with zero octets up to 4096 octets
+  (more is refused with value-out-of-range). New Wire Test `tests/file_test.py`.
+- Schedule 1 was labelled SCHED-I-B in `main.cpp`; it is SCHED-E-B, as the
+  README and PICS say (#25). The File object was called "the B-ACC addition";
+  backup and restore is B-BC's own DM-BR-B (#25).
+- TUTORIAL's troubleshooting said a remote Schedule write made before the peer
+  is bound is dropped; it is kept and sent once the peer binds (#25).
+- The dead Network Port `APDU_Length` branch is removed: the stack answers it
+  for a BACnet/IP port (chipkin/BACnetProfileExample-B-SS-CPP#24). The stale
+  "undefined" Object_Name text now says a declined Object_Name reads back as
+  "Object <type>,<instance>".
+- `trend_log_write_test.py` checked that a refused write left
+  `Total_Record_Count` equal to the value read just before it; the count climbs
+  once a second, so the check failed when a record landed in between. It now
+  checks the count was not reset (it only climbs).
+- `trend_log_write_test.py` checked that a refused write left `Total_Record_Count`
+  equal to the value read just before it; the count climbs once a second, so the
+  check failed when a record landed in between. It now checks the count was not
+  reset (it only climbs).
+- **A time sync now moves the clock the stack reads.** `SetSystemTime` sets
+  common/'s device clock (`CASExampleHelper::SetClockOffsetSeconds`), which
+  common/ hands the stack as its system time, and Local_Date / Local_Time are
+  served from it (`GetDeviceTime()`). The example kept an offset of its own that
+  only Local_Date / Local_Time used, so after a sync the stack's own time stamps
+  and COV subscription lifetimes stayed on the host clock. (Schedules and
+  Calendars already followed the sync: they read Local_Date / Local_Time.) For
+  the Trend Logs this means their records are stamped with the synchronised
+  time, and a sync now writes the time-change record (cl. 12.25.14) it did not
+  write before.
+- **The VeriBACnet project matches this build again**, so its 7.1.1 and 7.1.3
+  pass (they failed). The device snapshot is re-captured; the EPICS and IUT
+  description give Firmware_Revision 6.1.2.0 (they had 6.0.23.0), and the EPICS
+  lists the Network Port's BBMD_Accept_FD_Registrations,
+  BBMD_Broadcast_Distribution_Table and BBMD_Foreign_Device_Table, which stack
+  6.1.2 lists on every BACnet/IP port it can make a BBMD (Table 12-71.3,
+  footnote 4).
+- The Device's Description reads "profile. Demonstrates" again; the 2026-12-03
+  fixes had left "profile, Demonstrates". The VeriBACnet EPICS has it, and gives
+  File 1's Modification_Date as "?": the example sets it from the device clock
+  at start-up.
+
 ## [1.3.1] - 2026-11-02
 
 Built on CAS BACnet Stack 6.x (`1e7dffe2b`).

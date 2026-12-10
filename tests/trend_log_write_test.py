@@ -37,7 +37,13 @@ def check(workstation, port, object_type, label, property_identifier, name, octe
                (not answer.ok) and answer.error == (2, setup.ERROR_CODE_WRITE_ACCESS_DENIED), answer.describe())
         if unchanged is not None:
             after = workstation.read_property(port, object_type, 1, property_identifier)
-            record(f"{label} {name}: unchanged by the refused write", after.value == unchanged, after.describe())
+            if property_identifier == PROPERTY_TOTAL_RECORD_COUNT:
+                # A counter: the log may add a record (once a second) between the two reads,
+                # so "unchanged" means not reset to the written 0 - it only climbs.
+                ok = isinstance(after.value, int) and after.value >= unchanged
+                record(f"{label} {name}: not reset by the refused write (only climbs)", ok, after.describe())
+            else:
+                record(f"{label} {name}: unchanged by the refused write", after.value == unchanged, after.describe())
 
 
 def main():

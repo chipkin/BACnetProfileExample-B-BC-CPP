@@ -1,9 +1,8 @@
 {
-  "capturedAt": "2026-10-26T07:00:21.085Z",
+  "capturedAt": "2026-12-10T01:35:45.493Z",
   "derivedBibbs": [
     "AE-ACK-B",
     "AE-INFO-B",
-    "DM-BR-B (partial)",
     "DM-DCC-B",
     "DM-DDB-B",
     "DM-DOB-B",
@@ -12,20 +11,21 @@
     "DM-UTC-B",
     "DS-RP-B",
     "DS-RPM-B",
-    "DS-RR-B",
     "DS-WP-B",
     "DS-WPM-B"
   ],
   "errors": [],
   "iam": {
+    "address": "127.0.0.1",
     "deviceInstance": 389005,
     "maxApdu": 1476,
+    "port": 47838,
     "segmentation": "both",
     "vendorId": 389
   },
   "identity": {
-    "applicationSoftwareVersion": "1.3.1",
-    "firmwareRevision": "6.0.23.0",
+    "applicationSoftwareVersion": "1.4.0",
+    "firmwareRevision": "6.3.0.0",
     "modelName": "CAS BACnet Stack Example - B-BC",
     "objectName": "Chipkin Example B-BC",
     "protocolRevision": 30,
@@ -901,7 +901,7 @@
           "status": "ok",
           "value": {
             "tag": "characterString",
-            "value": "1.3.1"
+            "value": "1.4.0"
           }
         },
         "backupAndRestoreState": {
@@ -954,7 +954,7 @@
           "status": "ok",
           "value": {
             "tag": "characterString",
-            "value": "Chipkin CAS BACnet Stack example - B-BC (Building Controller) profile, the series capstone. Demonstrates DS-RP/RPM/WP/WPM-A/B, intrinsic alarming, SCHED-E-B, trending, DM-DCC-B, DM-TS-B/UTC-B, DM-RD-B, and DM-BR-B."
+            "value": "Chipkin CAS BACnet Stack example - B-BC (Building Controller) profile. Demonstrates DS-RP/RPM/WP/WPM-A/B, intrinsic alarming, SCHED-E-B, trending, DM-DCC-B, DM-TS-B/UTC-B, DM-RD-B, and DM-BR-B."
           }
         },
         "deviceAddressBinding": {
@@ -968,7 +968,7 @@
           "status": "ok",
           "value": {
             "tag": "characterString",
-            "value": "6.0.23.0"
+            "value": "6.3.0.0"
           }
         },
         "lastRestoreTime": {
@@ -1002,9 +1002,9 @@
           "value": {
             "tag": "date",
             "value": {
-              "day": 26,
-              "month": 10,
-              "weekday": 1,
+              "day": 9,
+              "month": 12,
+              "weekday": 3,
               "year": 2026
             }
           }
@@ -1014,10 +1014,10 @@
           "value": {
             "tag": "time",
             "value": {
-              "hour": 0,
+              "hour": 18,
               "hundredths": 0,
-              "minute": 0,
-              "second": 22
+              "minute": 35,
+              "second": 47
             }
           }
         },
@@ -1461,19 +1461,19 @@
               {
                 "tag": "date",
                 "value": {
-                  "day": 1,
-                  "month": 1,
-                  "weekday": 4,
+                  "day": 9,
+                  "month": 12,
+                  "weekday": 3,
                   "year": 2026
                 }
               },
               {
                 "tag": "time",
                 "value": {
-                  "hour": 0,
+                  "hour": 18,
                   "hundredths": 0,
-                  "minute": 0,
-                  "second": 0
+                  "minute": 35,
+                  "second": 41
                 }
               }
             ]
@@ -1961,7 +1961,23 @@
                 },
                 "timeValues": {
                   "tag": "constructed",
-                  "value": []
+                  "value": [
+                    {
+                      "time": {
+                        "tag": "time",
+                        "value": {
+                          "hour": 0,
+                          "hundredths": 0,
+                          "minute": 0,
+                          "second": 0
+                        }
+                      },
+                      "value": {
+                        "tag": "real",
+                        "value": 5
+                      }
+                    }
+                  ]
                 }
               }
             ]
@@ -2395,14 +2411,14 @@
           "status": "ok",
           "value": {
             "tag": "unsignedInt",
-            "value": 4
+            "value": 9
           }
         },
         "recordsSinceNotification": {
           "status": "ok",
           "value": {
             "tag": "unsignedInt",
-            "value": 4
+            "value": 9
           }
         },
         "reliability": {
@@ -2428,8 +2444,8 @@
               {
                 "tag": "date",
                 "value": {
-                  "day": 26,
-                  "month": 10,
+                  "day": 10,
+                  "month": 12,
                   "weekday": 255,
                   "year": 2026
                 }
@@ -2437,10 +2453,10 @@
               {
                 "tag": "time",
                 "value": {
-                  "hour": 7,
+                  "hour": 1,
                   "hundredths": 0,
-                  "minute": 0,
-                  "second": 19
+                  "minute": 35,
+                  "second": 41
                 }
               }
             ]
@@ -2466,8 +2482,8 @@
               {
                 "tag": "date",
                 "value": {
-                  "day": 26,
-                  "month": 10,
+                  "day": 10,
+                  "month": 12,
                   "weekday": 255,
                   "year": 2026
                 }
@@ -2475,10 +2491,10 @@
               {
                 "tag": "time",
                 "value": {
-                  "hour": 7,
+                  "hour": 1,
                   "hundredths": 0,
-                  "minute": 10,
-                  "second": 19
+                  "minute": 45,
+                  "second": 41
                 }
               }
             ]
@@ -2495,7 +2511,7 @@
           "status": "ok",
           "value": {
             "tag": "unsignedInt",
-            "value": 4
+            "value": 9
           }
         },
         "trigger": {
@@ -2637,7 +2653,7 @@
           "status": "ok",
           "value": {
             "tag": "unsignedInt",
-            "value": 4
+            "value": 9
           }
         },
         "startTime": {
@@ -2715,7 +2731,7 @@
           "status": "ok",
           "value": {
             "tag": "unsignedInt",
-            "value": 4
+            "value": 9
           }
         },
         "trigger": {
@@ -2769,6 +2785,27 @@
           "value": {
             "tag": "unsignedInt",
             "value": 47838
+          }
+        },
+        "bbmdAcceptFdRegistrations": {
+          "status": "ok",
+          "value": {
+            "tag": "boolean",
+            "value": false
+          }
+        },
+        "bbmdBroadcastDistributionTable": {
+          "status": "ok",
+          "value": {
+            "tag": "characterString",
+            "value": "host-specific (not recorded)"
+          }
+        },
+        "bbmdForeignDeviceTable": {
+          "status": "ok",
+          "value": {
+            "tag": "characterString",
+            "value": "host-specific (not recorded)"
           }
         },
         "changesPending": {
@@ -2878,7 +2915,7 @@
           "status": "ok",
           "value": {
             "tag": "real",
-            "value": 4294967300
+            "value": 1000000000
           }
         },
         "macAddress": {
@@ -2983,6 +3020,9 @@
         "bacnetIpMode",
         "ipSubnetMask",
         "bacnetIpUdpPort",
+        "bbmdAcceptFdRegistrations",
+        "bbmdBroadcastDistributionTable",
+        "bbmdForeignDeviceTable",
         "changesPending",
         "command",
         "fdBbmdAddress",

@@ -1,23 +1,27 @@
 # B-BC Wire Tests
 
-Tests that drive the running building controller over BACnet/IP from outside
-it, with Python Peers - never another example's binary.
+The **Wire Tests** are Python scripts that start the building controller and act
+as a BACnet client, talking to it over BACnet/IP (UDP) from outside, as a real
+controller would. Several also play the peer device the controller reads and
+writes - never another example's binary.
 
-What they cover: the B-BC **Profile Function** (135-2024 L.4.1: "A B-BC is a
+What they cover: **what a B-BC is for** (135-2024 L.4.1: "A B-BC is a
 general-purpose, field-programmable device capable of carrying out a variety of
 building automation and control tasks") as this example performs it - reading a
 peer device (DS-RP-A, DS-RPM-A), acting on the reading (OutOfRange alarm),
-writing the peer (DS-WP-A, SCHED-E-B) - its **Failure Mode** (the peer goes
-silent), discovery (every listed property reads) and a stack-held Calendar
-driving a Schedule exception. Alarm notification and acknowledgement, trend
-retrieval and backup/restore are still checked by hand (README "Verify").
+writing the peer (DS-WP-A, SCHED-E-B) - **what happens when it fails** (the
+peer goes silent), discovery (every listed property reads), the device clock,
+trending, File 1, the DeviceCommunicationControl password and a stack-held
+Calendar driving a Schedule exception. Alarm
+notification and acknowledgement and the backup/restore sequence are still
+checked by hand (README "Verify").
 
 ## Running
 
 Build the example (README "Build"), then from the repository root:
 
 ```bash
-python3 -m pip install -r tests/requirements.txt     # bacpypes3, for two of the five scripts
+python3 -m pip install -r tests/requirements.txt     # bacpypes3, for two of the twelve scripts
 python3 tests/run_wire_tests.py --exe build/BACnetExampleBBC
 ```
 
@@ -33,47 +37,47 @@ fresh device for each script. It takes about two minutes. CI
 test client (127.0.0.1, ephemeral port)    - Python, reads/writes the controller
     |  BACnet/IP, unicast
 BACnetExampleBBC  UDP --port               - Device 389005, the building controller
-    |  BACnet/IP, unicast (address learned from the Peer's unicast I-Am)
+    |  BACnet/IP, unicast (address learned from the peer's unicast I-Am)
 HumidityPeer (127.0.0.1, ephemeral port)   - Python, device 389002 (tests/bc_setup.py)
 ```
 
-`bc_setup.HumidityPeer` is the Peer: `wiretest.SimulatedServer` (wiretest 0.6.0)
+`bc_setup.HumidityPeer` is the peer: `wiretest.SimulatedServer` (wiretest 0.6.0)
 configured with Analog Input 1 (humidity, REAL %) and Analog Output 1, ReadProperty and
 ReadPropertyMultiple of both, WriteProperty of Analog Output 1, a `fault` flag (its
 sensor's `Status_Flags` FAULT) and a `silent` switch (it answers nothing). It records
 every read and write it receives.
 
-## `controller_test.py` - the Profile Function (15 checks)
+## `controller_test.py` - what a B-BC is for (15 checks)
 
-1. **Control:** before the Peer announces itself, Diamond (Analog Value 1)
-   reports `Reliability` communication-failure and FAULT, and the Peer has been
+1. **Control:** before the peer announces itself, Diamond (Analog Value 1)
+   reports `Reliability` communication-failure and FAULT, and the peer has been
    sent no read.
-2. After the Peer's I-Am, Diamond takes its Analog Input 1 `Present_Value`
+2. After the peer's I-Am, Diamond takes its Analog Input 1 `Present_Value`
    (41.5) with `Reliability` no-fault-detected and FAULT clear.
-3. **DS-RP-A:** the Peer received ReadProperty Analog Input 1 `Present_Value`.
-4. **DS-RPM-A:** the Peer received ReadPropertyMultiple Analog Input 1
+3. **DS-RP-A:** the peer received ReadProperty Analog Input 1 `Present_Value`.
+4. **DS-RPM-A:** the peer received ReadPropertyMultiple Analog Input 1
    {`Present_Value`, `Status_Flags`}.
-5. Diamond follows the Peer to 63.25.
-6. Peer 95 -> Diamond `Event_State` high-limit; Peer 47 -> normal (the stack's
+5. Diamond follows the peer to 63.25.
+6. peer 95 -> Diamond `Event_State` high-limit; peer 47 -> normal (the stack's
    intrinsic OutOfRange, 10..90).
-7. Peer flags its sensor FAULT -> Diamond unreliable-other + FAULT, and it
-   HOLDS 47.0 while the Peer's reading moves to 12.0; fault cleared -> 12.0,
+7. peer flags its sensor FAULT -> Diamond unreliable-other + FAULT, and it
+   HOLDS 47.0 while the peer's reading moves to 12.0; fault cleared -> 12.0,
    no-fault-detected. (47, not 50: 50.0 is Diamond's power-on value.)
-8. **DS-WP-A / SCHED-E-B:** the Peer received WriteProperty Analog Output 1
-   `Present_Value` 20.0 @ 8 - although it bound after start-up (stack #2343).
+8. **DS-WP-A / SCHED-E-B:** the peer received WriteProperty Analog Output 1
+   `Present_Value` 20.0 @ 8 - although it bound after start-up.
 9. Diamond is read-only: WriteProperty `Present_Value` -> Error
    write-access-denied.
 
-## `failure_mode_test.py` - the Peer goes silent (7 checks)
+## `failure_mode_test.py` - when it fails: the peer goes silent (7 checks)
 
-1. **Control:** Peer answering - Diamond 41.5, no-fault-detected; still so after
-   the 3 s comms-loss time (a timer firing on a healthy Peer would pass the
+1. **Control:** peer answering - Diamond 41.5, no-fault-detected; still so after
+   the 3 s comms-loss time (a timer firing on a healthy peer would pass the
    next check for the wrong reason).
-2. Peer silent -> Diamond communication-failure + FAULT (the 3 s timer runs from
+2. peer silent -> Diamond communication-failure + FAULT (the 3 s timer runs from
    the last answer, so 2-3 s after the switch).
 3. `Present_Value` still answers 41.5, not an error.
-4. The controller keeps sending the Peer requests while it is silent.
-5. Peer back with 55.0 -> no-fault-detected, FAULT clear, Diamond 55.0.
+4. The controller keeps sending the peer requests while it is silent.
+5. peer back with 55.0 -> no-fault-detected, FAULT clear, Diamond 55.0.
 
 ## Mutation evidence (1.1.0, Windows STATIC build)
 
@@ -85,9 +89,9 @@ both tests green:
 |---|---|
 | `PollPeer()` not called | controller 10 of 15 (value, Reliability, DS-RP-A, DS-RPM-A, follows, alarm, the four fault checks); failure-mode control |
 | ReadProperty never sent (RPM only) | DS-RP-A |
-| ReadPropertyMultiple never sent (RP only) | DS-RPM-A; Peer-sensor-FAULT unreliable-other; HOLDS (Diamond = 12.0) |
+| ReadPropertyMultiple never sent (RP only) | DS-RPM-A; peer-sensor-FAULT unreliable-other; HOLDS (Diamond = 12.0) |
 | receive-callback decode removed | controller 8 of 15; failure-mode control |
-| comms-loss timer removed | failure-mode "Peer silent: communication-failure" (no-fault-detected after 8 s) |
+| comms-loss timer removed | failure-mode "peer silent: communication-failure" (no-fault-detected after 8 s) |
 | sensor-FAULT hold removed | unreliable-other; HOLDS (Diamond = 12.0) |
 | Schedule 1's remote reference removed | DS-WP-A / SCHED-E-B (no writes) |
 | Diamond `Reliability` not served | both controls; unreliable-other; failure-mode communication-failure |
@@ -96,9 +100,9 @@ both tests green:
 
 ## `discovery_test.py` - every listed property reads as a value
 
-The same walk as B-SS-CPP's discovery test (vendored `wiretest/` harness,
-Python 3 standard library only), with this example's object list and
-B-ACC-CPP's one addition for log objects.
+The series' discovery walk (vendored `wiretest/` harness, Python 3 standard
+library only), with this example's object list and one exception for log
+objects.
 
 1. **Who-Is** (for 389005, unicast) -> the device's I-Am.
 2. **Device `Object_List`** names exactly the fifteen objects `main.cpp`
@@ -120,16 +124,11 @@ B-ACC-CPP's one addition for log objects.
    READ_ACCESS_DENIED for "The property is not accessible using this service".
    That Error passes; a value, or any other answer, fails.
 5. Network Port 1's `IP_DNS_Server` (406), `FD_BBMD_Address` (418) and
-   `FD_Subscription_Lifetime` (419) are each listed and read as a value
-   (B-SS-CPP #20-#22; for this example, stack #2340).
+   `FD_Subscription_Lifetime` (419) are each listed and read as a value.
 
 The walk reads only what `Property_List` lists, so it cannot see a required
-property the stack leaves out of the list. (The Trend Logs' `Total_Record_Count`,
-reported missing in 1.0.8, is listed and reads - that report probed the wrong
-property; TODO.md.)
-
-At stack `64b2cfac5`: 23/23 on Windows (STATIC) and Linux (WSL Ubuntu 22.04,
-SOURCE build), 223 reads, no `[RETRY]`, no change to `main.cpp` needed.
+property the stack leaves out of the list. (The Trend Logs' `Total_Record_Count`
+is listed and reads.)
 
 ## `configuration_test.py` - the Device's identity is configurable at start-up
 
@@ -147,9 +146,25 @@ controller several times:
    unchanged.
 3. An empty or 256-byte `--deviceName` keeps the default with a warning; a
    255-byte one is kept whole.
-4. `--help` lists `--port`, `--deviceID`, `--deviceName` and `--xml`, and not
-   `--dcc-password` (the DeviceCommunicationControl password is a source
-   constant); `--xml` prints each frame as XML.
+4. `--help` lists `--port`, `--deviceID`, `--deviceName`, `--dcc-password` and
+   `--xml`; `--xml` prints each frame as XML.
+
+## `dcc_test.py` - the DeviceCommunicationControl password (DM-DCC-B, DM-RD-B)
+
+Python 3 standard library only. It starts the controller with
+`--dcc-password olive` (the default is "", no password required):
+
+1. The console says a password is required, and does not print it.
+2. **When it fails:** DCC `disable-initiation` with a wrong password, and with
+   none -> SECURITY / PASSWORD_FAILURE; the deprecated plain `disable` with the
+   right password -> SERVICES / SERVICE_REQUEST_DENIED (Protocol_Revision 30
+   refuses it); ReinitializeDevice WARMSTART with a wrong password -> SECURITY /
+   PASSWORD_FAILURE. The controller still answers a ReadProperty.
+3. `disable-initiation` with the right password -> SimpleACK and a console line;
+   a ReadProperty and a Who-Is are still answered (cl. 16.1.2: it stops
+   initiating, not answering).
+4. `enable` with the right password -> SimpleACK; it answers as before.
+5. Started without `--dcc-password`, an `enable` with no password is accepted.
 
 ## `trend_retrieval_test.py` - Trend Log 1 says when it has new records (T-ATR-B)
 
@@ -176,14 +191,15 @@ Python 3 standard library only. For Trend Log 1 and Trend Log Multiple 1:
    `Record_Count` (0) is accepted; after the `Record_Count` write the buffer
    holds only the records logged since.
 2. WriteProperty of `Stop_When_Full`, `Buffer_Size` and `Total_Record_Count` is
-   refused with write-access-denied, and each value reads back unchanged.
+   refused with write-access-denied; `Stop_When_Full` and `Buffer_Size` read back
+   unchanged, and `Total_Record_Count` is not reset (it climbs once a second).
 
 ## `rpm_fallback_test.py` - ReadProperty when the peer has no ReadPropertyMultiple (DS-RPM-A)
 
-Python 3 standard library only. The humidity Peer of `controller_test.py`, but it
+Python 3 standard library only. The humidity peer of `controller_test.py`, but it
 answers every ReadPropertyMultiple with Reject, unrecognized-service.
 
-1. Diamond takes the Peer's value; the controller tried ReadPropertyMultiple once and
+1. Diamond takes the peer's value; the controller tried ReadPropertyMultiple once and
    was rejected.
 2. For the next 6 s: no further ReadPropertyMultiple, ReadProperty polls go on, and
    Diamond's Reliability stays no-fault-detected.
@@ -199,24 +215,50 @@ priority 8: 75.0 from Monday 08:00, 20.0 otherwise, and 5.0 on every date in
 Calendar 1 "Cream" (December 25).
 
 1. **Control:** before any sync, `Local_Date` is the host's date.
-2. TimeSynchronization 2026-12-25 10:00 -> `Local_Date` 2026-12-25 and
+2. TimeSynchronization two minutes ahead of the host clock, inside Trend Log 1
+   "Lilac"'s ten-minute `Start_Time` / `Stop_Time` window -> Lilac logs a
+   time-change record of about +120 s (cl. 12.25.14) and stamps the records
+   after it with the synchronised time.
+3. TimeSynchronization 2026-12-25 10:00 -> `Local_Date` 2026-12-25 and
    `Local_Time` about 10:00; Cream TRUE; Saffron 5.0; Chartreuse 5.0 with
    `Priority_Array[8]` 5.0.
-3. TimeSynchronization Monday 2026-10-19 09:00 -> Cream FALSE; Saffron and
+4. TimeSynchronization Monday 2026-10-19 09:00 -> Cream FALSE; Saffron and
    Chartreuse 75.0.
-4. UTCTimeSynchronization Monday 2026-10-19 07:00 (`UTC_Offset` 0) ->
+5. UTCTimeSynchronization Monday 2026-10-19 07:00 (`UTC_Offset` 0) ->
    `Local_Time` about 07:00; Saffron and Chartreuse 20.0.
 
 Before 1.1.0's clock fix the device acknowledged both requests but kept the
 host's clock: 2 of 7 checks passed (the control and the last check, which the
 host's own time happened to satisfy).
 
+## `file_test.py` - File 1: its data, File_Size and Modification_Date (DM-BR-B)
+
+Python 3 standard library only. File 1 "Ivory" is a stream-access file whose size
+changes when it is written, so `File_Size` must be writable (135-2024 cl. 12.13.6),
+and `Modification_Date` is the last time its data or `File_Size` changed
+(cl. 12.13.7), on the device clock.
+
+1. **Control:** before any write, `Modification_Date` is the controller's start-up.
+2. TimeSynchronization 2030-06-15 10:00, AtomicWriteFile 10 octets at 0 -> ACK at 0;
+   `File_Size` 10; `Modification_Date` 2030-06-15, about 10:00; AtomicReadFile
+   returns the 10 octets.
+3. TimeSynchronization 2030-06-16 11:00, WriteProperty `File_Size` 4 -> SimpleACK;
+   `File_Size` 4; the data is the first 4 octets; `Modification_Date` 2030-06-16,
+   about 11:00.
+4. `File_Size` 8 extends the file with 4 zero octets; `File_Size` 0 empties it, and
+   File 1 is still there.
+5. `File_Size` 4097 (more than the device holds) -> Error PROPERTY /
+   VALUE_OUT_OF_RANGE, and `File_Size` is unchanged.
+
+Before this was fixed, `Modification_Date` read 2026-01-01 00:00 whatever was
+written, and a write of `File_Size` was refused with write-access-denied.
+
 ## `sched_e_b_remote_peer.py` - SCHED-E-B: Schedule 1 writes a remote device
 
-A bacpypes3 Peer plays device 389002 (B-SA-CPP's default instance) with a
+A bacpypes3 peer plays device 389002 (the B-SA example's default instance) with a
 commandable Analog Output 1 on UDP 47902. It sends the building controller a
 unicast I-Am (two instances on one host never hear each other's broadcasts),
-writes Schedule 1's `Schedule_Default`, and passes when the Peer's Analog
+writes Schedule 1's `Schedule_Default`, and passes when the peer's Analog
 Output 1 `Present_Value` becomes that value at priority 8 (`RESULT: PASS`).
 
 ## `calendar_reference_check.py` - Calendar 1 drives Schedule 1's exception

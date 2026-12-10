@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: CC0-1.0
 # Public-domain example code (CC0) - see ../LICENSE.
-"""What B-BC's controller Wire Tests share: this controller's numbers, starting it, and the Peer.
+"""What B-BC's controller Wire Tests share: this controller's numbers, starting it, and the peer.
 
 The setup, all on one host:
 
@@ -10,10 +10,10 @@ The setup, all on one host:
     HumidityPeer (127.0.0.1, ephemeral UDP port)  <--reads/writes--  building controller
                  device 389002, Analog Input 1 (humidity %), Analog Output 1
 
-Two instances on one host never hear each other's broadcasts, so the Peer introduces
+Two instances on one host never hear each other's broadcasts, so the peer introduces
 itself with a unicast I-Am (announce()); the controller learns its address from that.
 
-HumidityPeer is wiretest.SimulatedServer (wiretest 0.6.0) configured as this Peer: its
+HumidityPeer is wiretest.SimulatedServer (wiretest 0.6.0) configured as this peer: its
 objects, which properties are writable, a FAULT flag and a "silent" switch.
 """
 import argparse
@@ -126,7 +126,7 @@ class HumidityPeer(wiretest.SimulatedServer):
         return self.requests_while_offline
 
     def announce(self, controller_port, times=3):
-        """Unicast I-Am to the controller - how it learns this Peer's address."""
+        """Unicast I-Am to the controller - how it learns this peer's address."""
         super().announce(controller_port, times=times)
 
     def check_write(self, request):
