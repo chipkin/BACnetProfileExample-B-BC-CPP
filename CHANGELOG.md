@@ -25,7 +25,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `common/` updated to 3.7.0 (shared password check, `--help` hook).
 - `tests/discovery_test.py` describes its three named Network Port checks
   instead of citing tracker issue numbers.
-- Updated to CAS BACnet Stack 6.x `83e04a2d` (6.1.2, 2026-12-02).
+- Updated to CAS BACnet Stack 6.x `343774c8` (6.3.0, 2026-12-09). The PICS
+  Firmware Revision is now 6.3.0.0, and the VeriBACnet project (device snapshot,
+  EPICS and IUT description) is re-captured from the 6.3.0 build.
 - The tests now need `bacpypes3` 0.1.1 or later (was 0.0.100), the version CI already installs; `sched_e_b_remote_peer.py` and `calendar_reference_check.py` pass on it.
 - **README in the series order** (#25): "What is the B-BC profile?", the
   device, the scenario (with what is simulated), what the example supports, the
