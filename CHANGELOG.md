@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the device reconnecting each time. TODO.md records the check;
   `docs/objects.json` and the PICS now list File_Size as writable on Files 2-4.
 - TODO.md names stack 6.3.0.
+- **VeriBACnet project** re-selected under VeriBACnet 0.21.0: 241 tests, was 239.
+  `tests/veribacnet/RESULTS.md` still describes the 239-test run.
 
 ## [1.4.0] - 2026-12-09
 
