@@ -1,8 +1,8 @@
 {
   "defaults": {
     "selectionCounts": {
-      "catalog": 1723,
-      "selected": 239
+      "catalog": 1739,
+      "selected": 241
     },
     "tests": [
       "btl-1351-7-1-1",
@@ -78,6 +78,7 @@
       "btl-1351-9-1-1-10",
       "btl-1351-9-1-1-11",
       "btl-1351-7-3-1-11-1-acked-transitions-test",
+      "btl-btlst-7-3-1-11-4",
       "btl-1351-7-3-1-19-3",
       "btl-1351-9-1-1-15",
       "btl-1351-9-8-1",
@@ -170,6 +171,7 @@
       "btl-1351-9-30-1-2",
       "btl-1351-9-31-1-1",
       "btl-1351-9-31-1-2",
+      "btl-1351-7-3-2-46-1-2-verify-network-configuration-through-network-port-object-test",
       "btl-1351-7-3-1-2-relinquish-default-test",
       "btl-1351-7-3-1-3-command-prioritization-test",
       "btl-1351-7-3-2-8-1-single-date-rollover-test",
