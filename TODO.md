@@ -1,6 +1,6 @@
 # TODO - B-BC: what is not yet done or not yet proven
 
-At v1.4.0, CAS BACnet Stack `6.x` @ `343774c8d` (6.3.0). Re-check every entry
+At v1.4.0, CAS BACnet Stack `6.x` @ `1cafa459b` (6.4.0). Re-check every entry
 whenever the stack version changes.
 
 Every BIBB B-BC requires works, and the Wire Tests ([`tests/`](tests/README.md))

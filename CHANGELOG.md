@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Updated to CAS BACnet Stack 6.x `1cafa459` (6.4.0, 2026-12-25); no example code
+  changed. The PICS Firmware Revision is now 6.4.0.0.
+- **VeriBACnet project** refreshed on stack 6.4.0: 253 tests selected, was 241. The run on 2026-12-25 (VeriBACnet 0.22.0, unattended): 107 PASS, 146 SKIP, 0 FAIL.
+  `tests/veribacnet/RESULTS.md` still describes an earlier run.
 - **BACnet/SC issuer certificates (Files 3 and 4) checked over BACnet** on
   stack 6.3.0: a bad issuer set is refused at ACTIVATE_CHANGES with nothing
   changed, and a second CA, swapped issuers and the originals are accepted with

@@ -21,7 +21,7 @@ see [README.md](../README.md).
 | **Product Name** | CAS BACnet Stack Example - B-BC |
 | **Product Model Number** | CAS BACnet Stack Example - B-BC |
 | **Application Software Version** | 1.4.0 |
-| **Firmware Revision** | 6.3.0.0 (the CAS BACnet Stack version) |
+| **Firmware Revision** | 6.4.0.0 (the CAS BACnet Stack version) |
 | **BACnet Protocol Version** | 1 |
 | **BACnet Protocol Revision** | 30 |
 
